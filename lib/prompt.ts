@@ -7,9 +7,13 @@ export interface PromptPageContext {
   url: string
 }
 
-export interface PromptUploadedDocument {
+export type PromptAttachmentKind = "document" | "image" | "audio" | "video"
+
+export interface PromptAttachment {
+  kind: PromptAttachmentKind
   name: string
-  content: string
+  mimeType?: string
+  content?: string
   truncated?: boolean
 }
 
@@ -23,7 +27,7 @@ export interface PromptSelectedText {
 export interface PromptUserMessage {
   content: string
   pageContext?: PromptPageContext
-  uploadedDoc?: PromptUploadedDocument
+  attachment?: PromptAttachment
   selectedText?: PromptSelectedText
 }
 
@@ -71,15 +75,25 @@ export function buildUserPrompt(message: PromptUserMessage): string {
     )
   }
 
-  if (message.uploadedDoc) {
-    contextBlocks.push(
-      `    <uploaded_document${attr(
-        "name",
-        message.uploadedDoc.name
-      )}${booleanAttr("truncated", message.uploadedDoc.truncated)}>${wrapCdata(
-        message.uploadedDoc.content
-      )}</uploaded_document>`
-    )
+  if (message.attachment) {
+    const attachment = message.attachment
+    if (attachment.kind === "document") {
+      contextBlocks.push(
+        `    <uploaded_document${attr(
+          "name",
+          attachment.name
+        )}${booleanAttr("truncated", attachment.truncated)}>${wrapCdata(
+          attachment.content ?? ""
+        )}</uploaded_document>`
+      )
+    } else {
+      contextBlocks.push(
+        `    <attachment${attr("name", attachment.name)}${attr(
+          "kind",
+          attachment.kind
+        )}${attr("mime_type", attachment.mimeType)} />`
+      )
+    }
   }
 
   if (message.selectedText) {
@@ -97,9 +111,7 @@ export function buildUserPrompt(message: PromptUserMessage): string {
   if (contextBlocks.length > 0) {
     parts.push(`<context>\n${contextBlocks.join("\n")}\n</context>`)
   }
-  parts.push(
-    `<user_message>${wrapCdata(message.content)}</user_message>`
-  )
+  parts.push(`<user_message>${wrapCdata(message.content)}</user_message>`)
 
   return parts.join("\n")
 }

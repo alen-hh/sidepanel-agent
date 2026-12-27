@@ -1,3 +1,4 @@
+import { BuiltinMcpClient } from "@/lib/mcp/builtin/client"
 import { McpClient } from "@/lib/mcp/client"
 import {
   describeMcpError,
@@ -6,8 +7,14 @@ import {
 import type {
   McpServerConfig,
   McpTool,
+  McpToolClient,
   SupportedMcpVersion
 } from "@/lib/mcp/types"
+
+function createMcpClient(config: McpServerConfig): McpToolClient {
+  if (config.kind === "builtin-local") return new BuiltinMcpClient(config)
+  return new McpClient(config)
+}
 
 export interface McpConnectionInfo {
   serverId: string
@@ -24,21 +31,32 @@ export interface McpDiscoveryFailure {
 }
 
 export interface McpDiscoveryResult {
-  servers: Array<McpConnectionInfo & { client: McpClient }>
+  servers: Array<McpConnectionInfo & { client: McpToolClient }>
   failures: McpDiscoveryFailure[]
+}
+
+export interface McpVerificationResult {
+  serverName: string
+  tools: McpTool[]
+  connectedAt: number
 }
 
 interface ManagerEntry {
   fingerprint: string
-  client: McpClient
+  client: McpToolClient
   tools: McpTool[]
   connectedAt: number
   lastError?: string
 }
 
 function fingerprintConfig(config: McpServerConfig) {
-  if (config.kind === "builtin-tavily") {
-    return JSON.stringify({ kind: config.kind, apiKey: config.apiKey })
+  if (config.kind !== "remote") {
+    return JSON.stringify({
+      kind: config.kind,
+      providerId:
+        config.kind === "builtin-local" ? config.providerId : undefined,
+      apiKey: config.apiKey
+    })
   }
   return JSON.stringify({
     kind: config.kind,
@@ -78,7 +96,7 @@ export class McpManager {
     if (existing) void existing.client.close()
     const entry: ManagerEntry = {
       fingerprint,
-      client: new McpClient(config),
+      client: createMcpClient(config),
       tools: [],
       connectedAt: 0
     }
@@ -89,7 +107,7 @@ export class McpManager {
   private async loadTools(
     config: McpServerConfig,
     options?: { force?: boolean; signal?: AbortSignal }
-  ): Promise<McpConnectionInfo & { client: McpClient }> {
+  ): Promise<McpConnectionInfo & { client: McpToolClient }> {
     const entry = this.getOrCreateEntry(config)
     try {
       const tools = await entry.client.listTools(options?.signal, {
@@ -119,8 +137,29 @@ export class McpManager {
   async refreshTools(
     config: McpServerConfig,
     signal?: AbortSignal
-  ): Promise<McpConnectionInfo & { client: McpClient }> {
+  ): Promise<McpConnectionInfo & { client: McpToolClient }> {
     return this.loadTools(config, { force: true, signal })
+  }
+
+  async verifyConfig(
+    config: McpServerConfig,
+    signal?: AbortSignal
+  ): Promise<McpVerificationResult> {
+    const client = createMcpClient(config)
+    try {
+      if (client.verify) await client.verify(signal)
+      const tools = await client.listTools(signal, { force: true })
+      if (!client.protocolVersion) {
+        throw new Error("MCP protocol negotiation did not complete.")
+      }
+      return {
+        serverName: getMcpServerName(config),
+        tools,
+        connectedAt: Date.now()
+      }
+    } finally {
+      await client.close().catch(() => {})
+    }
   }
 
   async discoverEnabled(

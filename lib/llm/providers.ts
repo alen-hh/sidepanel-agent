@@ -1,3 +1,9 @@
+import {
+  defaultTranslator,
+  type TranslationKey,
+  type Translator
+} from "@/lib/i18n"
+
 export type ProviderId =
   | "openai"
   | "anthropic"
@@ -23,23 +29,27 @@ export interface ProviderConfig {
 export interface ProviderDefinition {
   id: ProviderId
   label: string
-  description: string
+  descriptionKey: TranslationKey
   docsUrl: string
   keyPlaceholder: string
   modelPlaceholder: string
   keyOptional?: boolean
   extraField?: ProviderExtraField
-  modelHelp?: string
+  modelHelpKey?: TranslationKey
   baseUrl?: string
+  recommended?: boolean
+  discount?: boolean
+  defaultModel?: string
+  apiKeyUrl?: string
 }
 
-export const LEGACY_DEFAULT_OPENROUTER_MODEL = "stepfun/step-3.5-flash:free"
+export const DEFAULT_OPENROUTER_MODEL = "openrouter/free"
 
-export const PROVIDER_LIST: ProviderDefinition[] = [
+const PROVIDER_DEFINITIONS: ProviderDefinition[] = [
   {
     id: "openai",
     label: "OpenAI",
-    description: "Official OpenAI Chat Completions API.",
+    descriptionKey: "provider.openai.description",
     docsUrl: "https://platform.openai.com/api-keys",
     keyPlaceholder: "sk-...",
     modelPlaceholder: "gpt-4.1-mini",
@@ -48,8 +58,7 @@ export const PROVIDER_LIST: ProviderDefinition[] = [
   {
     id: "anthropic",
     label: "Anthropic",
-    description:
-      "Uses Anthropic's OpenAI SDK compatibility layer for Claude models.",
+    descriptionKey: "provider.anthropic.description",
     docsUrl: "https://platform.claude.com/docs/en/api/openai-sdk",
     keyPlaceholder: "sk-ant-...",
     modelPlaceholder: "claude-sonnet-4-5",
@@ -58,7 +67,7 @@ export const PROVIDER_LIST: ProviderDefinition[] = [
   {
     id: "gemini",
     label: "Gemini",
-    description: "Uses Gemini's OpenAI compatibility endpoint.",
+    descriptionKey: "provider.gemini.description",
     docsUrl: "https://ai.google.dev/gemini-api/docs/openai",
     keyPlaceholder: "AIza...",
     modelPlaceholder: "gemini-2.5-flash",
@@ -67,7 +76,7 @@ export const PROVIDER_LIST: ProviderDefinition[] = [
   {
     id: "xai",
     label: "xAI",
-    description: "xAI Chat Completions API.",
+    descriptionKey: "provider.xai.description",
     docsUrl: "https://docs.x.ai",
     keyPlaceholder: "xai-...",
     modelPlaceholder: "grok-4",
@@ -76,41 +85,39 @@ export const PROVIDER_LIST: ProviderDefinition[] = [
   {
     id: "azure",
     label: "Microsoft Azure",
-    description:
-      "Azure OpenAI v1 API. Enter the deployment name as the Model ID.",
+    descriptionKey: "provider.azure.description",
     docsUrl:
       "https://learn.microsoft.com/azure/ai-foundry/openai/api-version-lifecycle",
     keyPlaceholder: "Azure API key",
     modelPlaceholder: "gpt-4.1-mini deployment",
     extraField: "endpoint",
-    modelHelp: "Use the Azure model deployment name."
+    modelHelpKey: "provider.azure.modelHelp"
   },
   {
     id: "bedrock",
     label: "AWS Bedrock",
-    description:
-      "Bedrock Runtime OpenAI-compatible Chat Completions with a Bedrock API key.",
+    descriptionKey: "provider.bedrock.description",
     docsUrl:
       "https://docs.aws.amazon.com/bedrock/latest/userguide/inference-chat-completions.html",
     keyPlaceholder: "Bedrock API key",
     modelPlaceholder: "openai.gpt-oss-120b-1:0",
     extraField: "region",
-    modelHelp:
-      "Use a model or inference profile ID supported by bedrock-runtime Chat Completions."
+    modelHelpKey: "provider.bedrock.modelHelp"
   },
   {
     id: "openrouter",
     label: "OpenRouter",
-    description: "OpenRouter unified model gateway.",
+    descriptionKey: "provider.openrouter.description",
     docsUrl: "https://openrouter.ai/models",
     keyPlaceholder: "sk-or-v1-...",
-    modelPlaceholder: "openai/gpt-4.1-mini",
-    baseUrl: "https://openrouter.ai/api/v1/"
+    modelPlaceholder: "openrouter/free",
+    baseUrl: "https://openrouter.ai/api/v1/",
+    defaultModel: DEFAULT_OPENROUTER_MODEL
   },
   {
     id: "deepseek",
     label: "DeepSeek",
-    description: "DeepSeek Chat Completions API.",
+    descriptionKey: "provider.deepseek.description",
     docsUrl: "https://api-docs.deepseek.com",
     keyPlaceholder: "sk-...",
     modelPlaceholder: "deepseek-chat",
@@ -119,30 +126,32 @@ export const PROVIDER_LIST: ProviderDefinition[] = [
   {
     id: "modellix",
     label: "Modellix",
-    description:
-      "Modellix LLM gateway. Model IDs use the provider/name format.",
+    descriptionKey: "provider.modellix.description",
     docsUrl: "https://docs.modellix.ai/llm/overview",
     keyPlaceholder: "mdlx-...",
-    modelPlaceholder: "openai/gpt-5.5",
-    modelHelp: "Use a full Modellix model ID such as provider/name.",
-    baseUrl: "https://llm.modellix.ai/v1/"
+    modelPlaceholder: "~deepseek/deepseek-flash-latest",
+    modelHelpKey: "provider.modellix.modelHelp",
+    baseUrl: "https://llm.modellix.ai/v1/",
+    recommended: true,
+    discount: true,
+    defaultModel: "~deepseek/deepseek-flash-latest",
+    apiKeyUrl: "https://modellix.ai/console/api-key"
   },
   {
     id: "custom",
     label: "Custom",
-    description:
-      "Any HTTPS OpenAI-compatible Chat Completions endpoint. The API key is optional.",
+    descriptionKey: "provider.custom.description",
     docsUrl: "https://platform.openai.com/docs/api-reference/chat",
     keyPlaceholder: "Optional API key",
     modelPlaceholder: "your-model-id",
     keyOptional: true,
     extraField: "baseUrl",
-    modelHelp: "Use the exact model ID expected by your endpoint."
+    modelHelpKey: "provider.custom.modelHelp"
   }
 ]
 
 export const PROVIDERS: Record<ProviderId, ProviderDefinition> =
-  PROVIDER_LIST.reduce(
+  PROVIDER_DEFINITIONS.reduce(
     (acc, provider) => {
       acc[provider.id] = provider
       return acc
@@ -150,26 +159,52 @@ export const PROVIDERS: Record<ProviderId, ProviderDefinition> =
     {} as Record<ProviderId, ProviderDefinition>
   )
 
+const PROVIDER_ORDER: ProviderId[] = [
+  "openrouter",
+  "modellix",
+  "openai",
+  "anthropic",
+  "gemini",
+  "azure",
+  "bedrock",
+  "xai",
+  "deepseek",
+  "custom"
+]
+
+export const PROVIDER_LIST: ProviderDefinition[] = PROVIDER_ORDER.map(
+  (id) => PROVIDERS[id]
+)
+
 export function isProviderId(value: unknown): value is ProviderId {
   return typeof value === "string" && value in PROVIDERS
 }
 
-function parseHttpsUrl(value: string): URL {
+export function getProviderLabel(
+  providerId: ProviderId,
+  t: Translator = defaultTranslator
+) {
+  return providerId === "custom"
+    ? t("provider.custom.label")
+    : PROVIDERS[providerId].label
+}
+
+function parseHttpsUrl(value: string, t: Translator) {
   let url: URL
   try {
     url = new URL(value)
   } catch {
-    throw new Error("Enter a valid URL beginning with https://.")
+    throw new Error(t("validation.validHttpsUrl"))
   }
 
   if (url.protocol !== "https:") {
-    throw new Error("Only HTTPS URLs are supported.")
+    throw new Error(t("validation.httpsOnly"))
   }
   if (url.username || url.password) {
-    throw new Error("URLs must not contain embedded credentials.")
+    throw new Error(t("validation.embeddedCredentials"))
   }
   if (url.search || url.hash) {
-    throw new Error("URLs must not contain a query string or hash.")
+    throw new Error(t("validation.noQueryOrHash"))
   }
 
   return url
@@ -180,28 +215,30 @@ function withTrailingSlash(pathname: string) {
   return `${trimmed}/`
 }
 
-export function normalizeCustomBaseUrl(value: string): string {
+export function normalizeCustomBaseUrl(
+  value: string,
+  t: Translator = defaultTranslator
+) {
   const trimmed = value.trim()
-  if (!trimmed) throw new Error("Base URL is required.")
-  const url = parseHttpsUrl(trimmed)
+  if (!trimmed) throw new Error(t("validation.baseUrlRequired"))
+  const url = parseHttpsUrl(trimmed, t)
   return `${url.origin}${withTrailingSlash(url.pathname)}`
 }
 
-export function normalizeAzureEndpoint(value: string): string {
+export function normalizeAzureEndpoint(
+  value: string,
+  t: Translator = defaultTranslator
+) {
   const trimmed = value.trim()
-  if (!trimmed) throw new Error("Resource endpoint is required.")
-  const url = parseHttpsUrl(trimmed)
+  if (!trimmed) throw new Error(t("validation.azureEndpointRequired"))
+  const url = parseHttpsUrl(trimmed, t)
   const path = url.pathname.replace(/\/+$/, "")
 
   if (path.includes("/openai/deployments")) {
-    throw new Error(
-      "Enter the Azure resource endpoint, not a deployment URL."
-    )
+    throw new Error(t("validation.azureDeploymentUrl"))
   }
   if (path && path !== "/" && path !== "/openai/v1") {
-    throw new Error(
-      "Enter the resource root or its /openai/v1 endpoint."
-    )
+    throw new Error(t("validation.azureEndpointPath"))
   }
 
   return `${url.origin}/openai/v1/`
@@ -216,25 +253,29 @@ export function isValidAwsRegion(value: string) {
   )
 }
 
-export function buildBedrockBaseUrl(region: string): string {
+export function buildBedrockBaseUrl(
+  region: string,
+  t: Translator = defaultTranslator
+) {
   const normalized = region.trim()
   if (!isValidAwsRegion(normalized)) {
-    throw new Error("Enter a valid AWS region such as us-east-1.")
+    throw new Error(t("validation.awsRegion"))
   }
   return `https://bedrock-runtime.${normalized}.amazonaws.com/openai/v1/`
 }
 
 export function buildProviderBaseUrl(
   providerId: ProviderId,
-  config: ProviderConfig
+  config: ProviderConfig,
+  t: Translator = defaultTranslator
 ): string {
   switch (providerId) {
     case "custom":
-      return normalizeCustomBaseUrl(config.baseUrl || "")
+      return normalizeCustomBaseUrl(config.baseUrl || "", t)
     case "azure":
-      return normalizeAzureEndpoint(config.endpoint || "")
+      return normalizeAzureEndpoint(config.endpoint || "", t)
     case "bedrock":
-      return buildBedrockBaseUrl(config.region || "")
+      return buildBedrockBaseUrl(config.region || "", t)
     default:
       return PROVIDERS[providerId].baseUrl!
   }
@@ -252,23 +293,24 @@ export function getProviderHeaders(
 
 export function validateProviderConfig(
   providerId: ProviderId,
-  config: ProviderConfig
+  config: ProviderConfig,
+  t: Translator = defaultTranslator
 ): string[] {
   const provider = PROVIDERS[providerId]
   const errors: string[] = []
 
   if (!config.model.trim()) {
-    errors.push("Model ID is required.")
+    errors.push(t("validation.modelRequired"))
   }
   if (!provider.keyOptional && !config.apiKey.trim()) {
-    errors.push("API key is required.")
+    errors.push(t("validation.apiKeyRequired"))
   }
 
   try {
-    buildProviderBaseUrl(providerId, config)
+    buildProviderBaseUrl(providerId, config, t)
   } catch (error) {
     errors.push(
-      error instanceof Error ? error.message : "Endpoint configuration is invalid."
+      error instanceof Error ? error.message : t("validation.endpointInvalid")
     )
   }
 

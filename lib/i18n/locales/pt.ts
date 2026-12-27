@@ -1,0 +1,244 @@
+import type { TranslationKey } from "./en"
+
+const pt = {
+  "common.cancel": "Cancelar",
+  "common.close": "Fechar",
+  "common.delete": "Excluir",
+  "common.refresh": "Atualizar",
+  "common.configure": "Configurar",
+  "common.remove": "Remover",
+  "common.loading": "Carregando...",
+  "common.notConnected": "Não conectado",
+  "common.connecting": "Conectando…",
+  "common.connectedTools": "Conectado · Ferramentas: {count}",
+  "common.verifiedTools": "Verificado · Ferramentas: {count}",
+  "common.toolsHeading": "Ferramentas ({count})",
+  "common.enabled": "Ativado",
+  "common.disabled": "Desativado",
+  "common.newMcpServer": "Novo servidor MCP",
+  "common.builtIn": "Integrado",
+  "common.notConfigured": "Não configurado",
+  "common.failedToLoadSettings": "Falha ao carregar as configurações.",
+  "common.working": "Trabalhando…",
+  "common.thinking": "Pensando…",
+  "common.thoughtComplete": "Raciocínio concluído",
+  "common.openSettings": "Abrir configurações",
+  "common.save": "Salvar",
+  "common.saved": "Salvo",
+  "common.saving": "Salvando...",
+  "common.confirmDelete": "Confirmar exclusão",
+  "common.show": "Mostrar",
+  "common.hide": "Ocultar",
+  "settings.title": "Configurações",
+  "settings.subtitle":
+    "Configure preferências gerais, provedores de LLM e servidores MCP",
+  "settings.tabsLabel": "Seções de configurações",
+  "tab.general": "Geral",
+  "tab.llm": "Provedores de LLM",
+  "tab.mcp": "Servidores MCP",
+  "general.heading": "Geral",
+  "general.autoReadLabel": "Ler automaticamente a página atual como contexto",
+  "general.autoReadDescription":
+    "Anexa automaticamente o conteúdo da aba ativa às mensagens, acompanhando trocas de aba e navegação. Requer permissão para ler o conteúdo da página.",
+  "general.languageLabel": "Idioma da interface",
+  "general.languageDescription":
+    "O padrão é o idioma do navegador. Idiomas não suportados usam inglês.",
+  "general.followBrowserLanguage": "Seguir idioma do navegador",
+  "general.currentLanguage": "Idioma atual da interface: {language}",
+  "general.saveError": "Falha ao salvar as configurações gerais.",
+  "llm.sectionTitle": "Provedor de LLM",
+  "llm.providerLabel": "Provedor",
+  "llm.providerAriaLabel": "Provedor de LLM",
+  "llm.providerDocs": "Documentação do provedor",
+  "llm.apiKeyLabel": "Chave de API",
+  "llm.apiKeyOptional": "Chave de API (opcional)",
+  "llm.getApiKey": "Precisa de uma chave de API? Obtenha uma em {provider}",
+  "llm.baseUrlLabel": "URL base",
+  "llm.baseUrlHelp":
+    "Endpoint HTTPS compatível com OpenAI. O caminho é usado exatamente como inserido; nenhum sufixo é adicionado.",
+  "llm.azureEndpointLabel": "Endpoint de recurso",
+  "llm.azureEndpointHelp":
+    "Endpoint de recurso do Azure OpenAI, por exemplo https://your-resource.openai.azure.com.",
+  "llm.regionLabel": "Região da AWS",
+  "llm.regionHelp":
+    "Região que hospeda bedrock-runtime, por exemplo us-east-1.",
+  "llm.modelLabel": "ID do modelo",
+  "llm.modelHelpDefault": "O identificador do modelo enviado a este provedor.",
+  "llm.saveError": "Falha ao salvar as configurações.",
+  "llm.recommended": "Recomendado",
+  "provider.openai.description": "API oficial de Chat Completions da OpenAI.",
+  "provider.anthropic.description":
+    "Usa a camada de compatibilidade do SDK OpenAI da Anthropic para modelos Claude.",
+  "provider.gemini.description":
+    "Usa o endpoint compatível com OpenAI do Gemini.",
+  "provider.xai.description": "API de Chat Completions da xAI.",
+  "provider.azure.description":
+    "API Azure OpenAI v1. Insira o nome da implantação como ID do modelo.",
+  "provider.azure.modelHelp": "Use o nome da implantação do modelo do Azure.",
+  "provider.bedrock.description":
+    "Chat Completions compatível com OpenAI do Bedrock Runtime com uma chave de API do Bedrock.",
+  "provider.bedrock.modelHelp":
+    "Use um ID de modelo ou perfil de inferência compatível com Chat Completions do bedrock-runtime.",
+  "provider.openrouter.description":
+    "Gateway unificado de modelos da OpenRouter.",
+  "provider.deepseek.description": "API de Chat Completions da DeepSeek.",
+  "provider.modellix.description":
+    "Gateway LLM da Modellix. IDs de modelo usam o formato provider/name.",
+  "provider.modellix.modelHelp":
+    "Use um ID completo de modelo Modellix, como provider/name.",
+  "provider.custom.label": "Personalizado",
+  "provider.custom.description":
+    "Qualquer endpoint HTTPS compatível com Chat Completions da OpenAI. A chave de API é opcional.",
+  "provider.custom.modelHelp":
+    "Use o ID de modelo exato esperado pelo seu endpoint.",
+  "mcp.heading": "Servidores MCP",
+  "mcp.description":
+    "Conecte servidores MCP remotos via Streamable HTTP. Ativar um servidor autoriza o assistente a usar todas as suas ferramentas sem confirmação por chamada. Alterações nos cartões são salvas automaticamente; alterações de configuração exigem confirmação.",
+  "mcp.addServer": "Adicionar servidor MCP",
+  "mcp.saveError": "Falha ao salvar as configurações de MCP.",
+  "mcp.enableServer": "Ativar {server}",
+  "mcp.enableServerGeneric": "Ativar servidor MCP",
+  "mcp.addApiKeyToEnable":
+    "Adicione uma chave de API para ativar este servidor.",
+  "mcp.apiKeyOptional":
+    "Chave de API opcional — você pode ativar este servidor sem uma.",
+  "mcp.refreshTools": "Atualizar ferramentas",
+  "mcp.refreshToolsTitle": "Atualizar ferramentas",
+  "mcp.noTools": "Nenhuma ferramenta informada por este servidor.",
+  "mcp.tavilyApiKeyLabel": "Chave de API do Tavily",
+  "mcp.exaApiKeyLabel": "Chave de API do Exa",
+  "mcp.exaHelp":
+    "Sem uma chave, a busca e extração do Exa funcionam com limite de taxa gratuito. Uma chave de API desbloqueia as ferramentas do Exa Agent.",
+  "mcp.optional": "(opcional)",
+  "mcp.getApiKey": "Obter uma chave de API",
+  "mcp.exaDocs": "Documentação do Exa MCP",
+  "mcp.tavilyDocs": "Documentação do Tavily MCP",
+  "mcp.exaKeyPlaceholder": "Sua chave de API do Exa",
+  "mcp.serverNameLabel": "Nome do servidor",
+  "mcp.serverNamePlaceholder": "Meu servidor MCP",
+  "mcp.serverUrlLabel": "URL do servidor",
+  "mcp.serverUrlPlaceholder": "https://example.com/mcp",
+  "mcp.headersTitle": "Cabeçalhos",
+  "mcp.queryTitle": "Parâmetros de consulta",
+  "mcp.addHeader": "Adicionar cabeçalho",
+  "mcp.addQuery": "Adicionar parâmetro",
+  "mcp.noHeaders": "Nenhum cabeçalho configurado.",
+  "mcp.noQuery": "Nenhum parâmetro de consulta configurado.",
+  "mcp.headerNamePlaceholder": "Nome do cabeçalho",
+  "mcp.queryNamePlaceholder": "Nome do parâmetro",
+  "mcp.valuePlaceholder": "Valor",
+  "mcp.entryHeader": "Cabeçalho",
+  "mcp.entryQuery": "Parâmetro",
+  "mcp.confirmVerify": "Confirmar e verificar",
+  "mcp.verifying": "Verificando…",
+  "mcp.confirmHint":
+    "O servidor é contatado e suas ferramentas são atualizadas para verificar as novas configurações. A configuração salva só é substituída após a verificação ser bem-sucedida.",
+  "mcp.noChanges": "Sem alterações",
+  "mcp.refreshNeedsConfirm":
+    "Confirme as alterações antes de atualizar as ferramentas.",
+  "mcp.deleteTitle": "Excluir servidor",
+  "mcp.closeEditorAria": "Fechar editor do servidor",
+  "mcp.verifyFailed":
+    "A verificação falhou. A configuração salva não foi alterada.",
+  "mcp.deepseekToolsApiKeyLabel": "Chave de API do DeepSeek",
+  "mcp.deepseekToolsHelp":
+    "Necessária para chamar pesquisa, busca de páginas e OCR do DeepSeek. As solicitações vão diretamente do navegador para api.deepseek.com e são cobradas pela DeepSeek.",
+  "mcp.deepseekToolsDocs": "Documentação da API do DeepSeek",
+  "mcp.deepseekToolsKeyPlaceholder": "sk-...",
+  "mcp.tavilyKeyPlaceholder": "tvly-...",
+  "sidepanel.keyboardShortcutsTitle": "Atalhos de teclado",
+  "sidepanel.settingsTitle": "Configurações",
+  "sidepanel.clearChatTitle": "Limpar chat",
+  "sidepanel.settingsLoadError":
+    "Não foi possível carregar as configurações: {error}",
+  "sidepanel.heroTitle": "Olá! Como posso ajudar?",
+  "sidepanel.heroDescription":
+    "Pergunte sobre a página que está lendo, anexe um arquivo ou selecione texto para incluir como contexto.",
+  "sidepanel.providerNotConfigured":
+    "{provider} não está totalmente configurado: {errors}",
+  "sidepanel.configureProvider":
+    "Configure {provider} antes de enviar uma mensagem. {errors}",
+  "sidepanel.readPage": "Ler página",
+  "sidepanel.readCurrentPageTitle": "Ler a página atual como contexto",
+  "sidepanel.removePageContextTitle": "Remover contexto da página",
+  "sidepanel.removeAttachmentTitle": "Remover anexo",
+  "sidepanel.removeSelectedTextTitle": "Remover contexto do texto selecionado",
+  "sidepanel.dismissMcpWarningTitle": "Dispensar aviso de MCP",
+  "sidepanel.typeMessagePlaceholder": "Digite uma mensagem...",
+  "sidepanel.uploadAttachmentTitle": "Enviar anexo",
+  "sidepanel.llmSettingsRequired": "Configurações de LLM necessárias",
+  "sidepanel.requestFailed": "Falha na solicitação",
+  "sidepanel.connectingMcp": "Conectando servidores MCP…",
+  "sidepanel.unavailableMcp":
+    "Servidores MCP indisponíveis: {servers}. Consulte as configurações para detalhes.",
+  "sidepanel.emptyResponse":
+    "Desculpe, recebi uma resposta vazia. Tente novamente.",
+  "sidepanel.unknownError": "Ocorreu um erro desconhecido",
+  "sidepanel.mcpManagerUnavailable":
+    "O gerenciador de MCP não está disponível.",
+  "sidepanel.copyTitle": "Copiar",
+  "sidepanel.stepInvalidAction": "Solicitação de ação inválida",
+  "sidepanel.runningStep": "Executando {label}…",
+  "sidepanel.failedStep": "Falha em {label}",
+  "sidepanel.completedStep": "{label} concluído",
+  "sidepanel.stopGenerating": "Parar geração",
+  "sidepanel.stoppedResponse": "Geração interrompida",
+  "sidepanel.stoppedStep": "{label} interrompido",
+  "sidepanel.uploadTooLarge":
+    "Arquivo muito grande. O tamanho máximo é {size}MB.",
+  "sidepanel.uploadUnsupported":
+    "Tipo de arquivo não suportado. Envie um documento, imagem, áudio ou vídeo.",
+  "sidepanel.docxInvalid": "Não é possível analisar este arquivo DOCX.",
+  "sidepanel.docxParseFailed": "Falha ao analisar o conteúdo DOCX.",
+  "sidepanel.uploadNoText":
+    "Nenhum texto legível foi encontrado neste documento.",
+  "sidepanel.uploadReadFailed": "Falha ao ler o anexo.",
+  "validation.validHttpsUrl": "Insira uma URL válida começando com https://.",
+  "validation.httpsOnly": "Apenas URLs HTTPS são suportadas.",
+  "validation.embeddedCredentials":
+    "URLs não devem conter credenciais incorporadas.",
+  "validation.noQueryOrHash":
+    "URLs não devem conter string de consulta ou hash.",
+  "validation.baseUrlRequired": "A URL base é obrigatória.",
+  "validation.azureEndpointRequired": "O endpoint de recurso é obrigatório.",
+  "validation.azureDeploymentUrl":
+    "Insira o endpoint de recurso do Azure, não uma URL de implantação.",
+  "validation.azureEndpointPath":
+    "Insira a raiz do recurso ou seu endpoint /openai/v1.",
+  "validation.awsRegion": "Insira uma região da AWS válida, como us-east-1.",
+  "validation.modelRequired": "O ID do modelo é obrigatório.",
+  "validation.apiKeyRequired": "A chave de API é obrigatória.",
+  "validation.endpointInvalid": "A configuração do endpoint é inválida.",
+  "validation.serverUrlRequired": "A URL do servidor é obrigatória.",
+  "validation.mcpHttpsOnly": "Apenas URLs MCP HTTPS são suportadas.",
+  "validation.serverEmbeddedCredentials":
+    "URLs de servidor não devem conter credenciais incorporadas.",
+  "validation.serverNoHash":
+    "URLs de servidor não devem conter fragmento hash.",
+  "validation.serverNameRequired": "O nome do servidor é obrigatório.",
+  "validation.deepseekToolsKeyRequired":
+    "Uma chave de API do DeepSeek é obrigatória.",
+  "validation.tavilyKeyRequired": "Uma chave de API do Tavily é obrigatória.",
+  "validation.entryNameRequired": "{kind} {row} precisa de um nome.",
+  "validation.entryNoLineBreaks":
+    "{kind} {row} não pode conter quebras de linha.",
+  "validation.headerInvalidName": "O cabeçalho {row} tem um nome inválido.",
+  "validation.headerManaged":
+    "O cabeçalho {name} é gerenciado pelo cliente MCP.",
+  "validation.headerDuplicated": "O cabeçalho {name} está duplicado.",
+  "general.followUpLabel": "Mensagens de acompanhamento durante a resposta",
+  "general.followUpDescription":
+    "Escolha o que acontece ao enviar uma mensagem enquanto o assistente ainda está respondendo. As mensagens na fila são enviadas automaticamente quando a resposta atual terminar; enviar imediatamente interrompe a resposta atual e envia a nova mensagem.",
+  "general.followUpQueue":
+    "Colocar na fila até a resposta atual terminar (padrão)",
+  "general.followUpInterrupt":
+    "Enviar imediatamente e interromper a resposta atual",
+  "sidepanel.newChatTitle": "Novo chat",
+  "sidepanel.conversationsTitle": "Conversas",
+  "sidepanel.noConversations": "Nenhuma conversa salva ainda",
+  "sidepanel.queuedHeading": "Na fila ({count}) · enviada após esta resposta",
+  "sidepanel.removeQueuedTitle": "Remover mensagem da fila",
+  "llm.discount": "Desconto"
+} satisfies Record<TranslationKey, string>
+
+export default pt

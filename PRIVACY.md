@@ -1,6 +1,6 @@
 # Privacy Policy — Sidepanel Agent
 
-**Last updated:** December 25, 2026
+**Last updated:** December 26, 2026
 
 ## Overview
 
@@ -17,7 +17,7 @@ Sidepanel Agent does **not** collect, store, or transmit any personal data to th
 The extension requires users to provide their own credentials for the services they configure:
 
 - **LLM provider API keys and endpoints** — Used to send chat requests to the LLM provider you selected in Settings (for example OpenAI, Anthropic, Gemini, xAI, Microsoft Azure, AWS Bedrock, OpenRouter, DeepSeek, Modellix, or a custom HTTPS endpoint you specify).
-- **MCP server credentials** — Used to authenticate with remote MCP servers you enable, including the built-in Tavily MCP server (`mcp.tavily.com`) and any custom Streamable HTTP MCP server you configure with custom headers or query parameters.
+- **MCP server credentials** — Used to authenticate with remote MCP servers you enable, including the built-in Tavily MCP server (`mcp.tavily.com`) with Bearer authentication, the built-in Exa MCP server (`mcp.exa.ai`) with an optional `x-api-key` header, the built-in DeepSeek Tools provider (`api.deepseek.com`) with Bearer authentication, and any custom Streamable HTTP MCP server you configure with custom headers or query parameters.
 
 These settings are stored locally in the browser using `chrome.storage.sync`, which syncs across the user's signed-in Chrome browsers. Credentials are **never** sent to any server other than the LLM endpoint or MCP server you configured.
 
@@ -29,59 +29,64 @@ When the user sends a message, the conversation history (including user messages
 
 - Transmitted directly from the user's browser to your configured LLM provider or custom endpoint
 - Subject to the privacy policy of that provider
-- **Not** stored persistently by the extension — conversations exist only in memory and are lost when the side panel is closed
+- Saved locally in `chrome.storage.local` on this device as the **10 most recent conversations** so they can be reopened from the side panel; this local history is not synced across devices and is never sent to any extension-developer server
+- Older conversations beyond the 10 most recent are discarded from local storage; any saved conversation can be deleted from the side panel history list, and uninstalling the extension removes all of it
 
-### Local Document Uploads
+### Local Attachments
 
-The extension allows users to upload one local document (`.txt`, `.md`, `.doc`, `.docx`) as optional context for a message. Document processing behavior:
+The extension allows users to attach one local file as optional context for a message. Supported files are documents (`.txt`, `.md`, `.doc`, `.docx`, max 2MB), images (`.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, max 10MB), audio (`.mp3`, `.wav`, `.m4a`, `.aac`, `.ogg`, `.flac`, `.webm`, max 25MB), and video (`.mp4`, `.webm`, `.mov`, max 25MB). Attachment processing behavior:
 
-- The selected file is read locally in the browser extension context
-- Extracted text is attached to the user message only when the user explicitly sends that message
-- Document content is transmitted to your configured LLM endpoint as part of the chat request when included by the user
-- Document files and extracted text are **not** sent to any server controlled by the extension developer
-- Uploaded document context is kept in memory only for the current side panel session unless removed earlier by the user
+- The selected file is read locally in the browser extension context: document text is extracted locally, and media files are encoded in memory as base64 data URLs
+- Images copied to the clipboard can be pasted into the message box; the extension only reads clipboard content when you explicitly paste into the message box, and the pasted image is processed locally like a selected image file
+- The attachment is included in the user message only when the user explicitly sends that message
+- Attachment content is transmitted to your configured LLM endpoint as part of the chat request when included by the user: documents as extracted text, and images, audio, and video as native OpenAI Chat Completions content parts. Whether a model accepts a given media type depends on its multimodal support
+- Attachment files and extracted content are **not** sent to any server controlled by the extension developer
+- Attachment context is kept in memory for the current side panel session, except that extracted document text (truncated) may be saved locally as part of the conversation history; image, audio, and video data is not persisted in conversation history
 
 ### Page and Selected Text Context
 
-When the user reads the current page or highlights text on a web page, the extension can use that content as optional chat context. This behavior:
+The extension can use page content and highlighted text as optional chat context.
 
-- Only the most recent selected snippet is kept (new selections replace previous ones)
-- Context is attached to the user message only when the user explicitly sends that message
-- Context is transmitted to your configured LLM endpoint as part of the chat request when included by the user
-- Context is **not** sent to any server controlled by the extension developer
-- Context is kept in memory only for the current side panel session unless removed earlier by the user
+- **Automatic page context** — Controlled by the **Automatically read current page as context** setting in General, enabled by default. When enabled, the extension reads the active tab's page content locally when the side panel loads, on tab switches and navigation, after sending a message, and when the user clicks **Read Page**. Removing the context pauses automatic reading until the next tab switch, navigation, refresh, **Read Page**, or re-enabling the setting. Disabling the setting stops automatic reading.
+- **Selected text** — Only the most recent selected snippet is kept (new selections replace previous ones).
+- Page content and selected text are kept in memory for the current side panel session and may be saved locally (truncated) as part of the conversation history for the 10 most recent conversations.
+- Context is attached to the user message only when the user sends that message, and is then transmitted to the configured LLM endpoint as part of the chat request.
+- Context is **not** sent to any server controlled by the extension developer.
 
 ### MCP Tools
 
-Settings includes remote MCP servers. Only servers you explicitly enable are contacted.
+Settings includes remote MCP servers and built-in tool providers such as DeepSeek Tools. The extension only contacts servers you explicitly enable, refresh, or confirm configuration changes for.
 
+- When you click **Confirm & verify** in the server editor, the extension contacts that server's HTTPS endpoint to fetch its tool list and protocol version to validate the draft settings. For the built-in DeepSeek Tools provider, this verification checks the API key with `GET https://api.deepseek.com/models`. The saved configuration is replaced only if verification succeeds; on failure, the previous configuration and connection remain unchanged. New custom servers are not saved before confirmation.
 - When a server is enabled or refreshed, the extension contacts its HTTPS endpoint to discover its tools and protocol version.
 - When the assistant requests a tool call, the tool name and arguments are sent directly from the user's browser to the configured MCP server, and the result is returned to the conversation.
-- For the built-in Tavily server, requests go to `mcp.tavily.com` with your Tavily API key. For custom servers, any configured headers and query parameters are sent to that server.
+- For the built-in Tavily server, requests go to `mcp.tavily.com` with your Tavily API key. For the built-in Exa server, requests go to `mcp.exa.ai`; it is enabled by default so keyless search and fetch work out of the box, and your Exa API key is sent as the `x-api-key` header only when configured. For the built-in DeepSeek Tools provider, requests go directly from your browser to `api.deepseek.com` (`/v1/tools/search`, `/v1/tools/fetch`, and `/v1/tools/ocr`) with your DeepSeek API key as a Bearer token; tool inputs such as search queries, page URLs, and OCR files are sent to DeepSeek for processing, and the extension sends no local stdio process. For custom servers, any configured headers and query parameters are sent to that server.
 - Server-discovered tool descriptions and tool results may be included in subsequent LLM requests so the model can continue the task.
 - MCP server settings and credentials are stored in `chrome.storage.sync`.
 - MCP servers are third parties; review their privacy policies before enabling them.
 
 ### Model Configuration
 
-Your selected provider, API keys, model IDs, and related endpoint settings, along with your MCP server configuration, are stored locally using `chrome.storage.sync`. No configuration data is sent to any external server other than as part of requests to the services you configured.
+Your selected provider, API keys, model IDs, related endpoint settings, your MCP server configuration, and General settings (automatic page reading preference, follow-up message behavior, and interface language) are stored locally using `chrome.storage.sync`. Conversation history (up to the 10 most recent conversations) is stored separately on this device in `chrome.storage.local` and is not synced. No configuration data is sent to any external server other than as part of requests to the services you configured.
 
 ## Permissions
 
 The extension requests the following Chrome permissions:
 
 - **`sidePanel`** — Required to display the chat interface in the browser's side panel.
-- **`storage`** — Required to persist user settings (LLM provider settings and MCP server settings) across sessions using `chrome.storage.sync`.
-- **`activeTab`** — Required to access the currently active tab only after user-initiated interactions so the extension can capture page context (such as "Read Page" text extraction) for chat.
-- **`scripting`** — Required to run lightweight page-side scripts for context features, including page text extraction and selected-text capture.
-- **`host_permissions` (`https://*/*`)** — Required to make HTTPS requests to the LLM provider endpoints and remote MCP servers you configure from the extension context.
+- **`storage`** — Required to persist user settings (General settings, LLM provider settings, and MCP server settings) across sessions using `chrome.storage.sync`, and to keep the 10 most recent conversations locally using `chrome.storage.local`.
+- **`activeTab`** — Required to access the currently active tab after user-initiated interactions so the extension can capture page context (such as "Read Page" text extraction) for chat.
+- **`scripting`** — Required to run lightweight page-side scripts for context features, including page text extraction (both manual and automatic page reading when enabled) and selected-text capture.
+- **`host_permissions` (`https://*/*`)** — Required to make HTTPS requests to the LLM provider endpoints and remote MCP servers you configure from the extension context, and to run page-context scripts on HTTPS pages.
 
 ## Data Retention
 
 - **Chat messages** are held in memory only and are not persisted. Closing the side panel or clicking "Clear Chat" permanently deletes all conversation data.
-- **Uploaded document context** is held in memory only for the active side panel session and is cleared after sending, removal, or panel close.
+- **Uploaded attachment context** is held in memory only for the active side panel session. The composer attachment is cleared after sending, removal, or panel close; the copy attached to a sent message remains in the in-memory conversation history so follow-up messages include it, and is cleared when the chat is cleared or the panel closes.
 - **Selected text context** is held in memory only for the active side panel session and is cleared after replacement, sending, removal, or panel close.
-- **API keys, provider settings, and MCP server settings** are stored in `chrome.storage.sync` until the user removes them or uninstalls the extension.
+- **Page context** (manual or automatic) is held in memory only for the active side panel session and is replaced on tab changes or refresh, after sending, on removal, or when the panel closes.
+- **API keys, provider settings, MCP server settings, and General settings** are stored in `chrome.storage.sync` until the user removes them or uninstalls the extension.
+- **Conversation history** is stored only on the local device in `chrome.storage.local` and keeps at most the 10 most recent conversations; older ones are replaced, and any conversation can be deleted from the side panel history list.
 
 ## Third-Party Services
 
@@ -90,7 +95,8 @@ This extension communicates only with the services you configure:
 | Service | Purpose | Privacy Policy |
 | --- | --- | --- |
 | Your selected LLM provider (for example OpenAI, Anthropic, Gemini, xAI, Microsoft Azure, AWS Bedrock, OpenRouter, DeepSeek, Modellix, or a custom endpoint) | AI model inference | See the privacy policy of the provider you configure. For example, [OpenRouter's privacy policy](https://openrouter.ai/privacy) |
-| Enabled MCP servers (including Tavily MCP at `mcp.tavily.com` when enabled) | External tools and web search | See the privacy policy of each server you enable. For example, [Tavily's privacy policy](https://tavily.com/privacy) |
+| Enabled MCP servers (including the built-in Exa MCP at `mcp.exa.ai`, enabled by default, and the built-in Tavily MCP at `mcp.tavily.com` when enabled) | External tools and web search | See the privacy policy of each server you enable. For example, [Tavily's privacy policy](https://tavily.com/privacy); for Exa, see [exa.ai](https://exa.ai) |
+| Built-in DeepSeek Tools (`api.deepseek.com`) | Web search, page fetch, and OCR | See the privacy policy published by DeepSeek |
 
 ## Data Security
 

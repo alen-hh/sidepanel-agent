@@ -1,5 +1,10 @@
+import { defaultTranslator, type Translator } from "@/lib/i18n"
+import { getBuiltinProvider } from "@/lib/mcp/builtin/registry"
 import {
   McpError,
+  type BuiltinExaConfig,
+  type BuiltinLocalMcpConfig,
+  type BuiltinMcpConfig,
   type BuiltinTavilyConfig,
   type KeyValueEntry,
   type McpServerConfig,
@@ -10,6 +15,9 @@ import {
 export const TAVILY_MCP_URL = "https://mcp.tavily.com/mcp/"
 export const TAVILY_DOCS_URL = "https://docs.tavily.com"
 export const TAVILY_API_KEY_URL = "https://app.tavily.com"
+export const EXA_MCP_URL = "https://mcp.exa.ai/mcp"
+export const EXA_DOCS_URL = "https://exa.ai/docs/get-started/exa-mcp"
+export const EXA_API_KEY_URL = "https://dashboard.exa.ai/api-keys"
 
 export const RESERVED_MCP_HEADERS = new Set(
   [
@@ -42,11 +50,44 @@ export function createDefaultTavilyConfig(
   }
 }
 
+export function createDefaultExaConfig(): BuiltinExaConfig {
+  return {
+    id: "exa",
+    kind: "builtin-exa",
+    enabled: true,
+    apiKey: ""
+  }
+}
+
+export function createDefaultDeepSeekToolsConfig(): BuiltinLocalMcpConfig {
+  return {
+    id: "deepseek-tools",
+    kind: "builtin-local",
+    providerId: "deepseek-tools",
+    enabled: false,
+    apiKey: ""
+  }
+}
+
 export function createDefaultMcpSettings(legacyApiKey = ""): McpSettings {
   return {
     version: 1,
-    servers: [createDefaultTavilyConfig(legacyApiKey)]
+    servers: [
+      createDefaultTavilyConfig(legacyApiKey),
+      createDefaultExaConfig(),
+      createDefaultDeepSeekToolsConfig()
+    ]
   }
+}
+
+export function isBuiltinMcpConfig(
+  config: McpServerConfig
+): config is BuiltinMcpConfig {
+  return (
+    config.kind === "builtin-tavily" ||
+    config.kind === "builtin-exa" ||
+    config.kind === "builtin-local"
+  )
 }
 
 function cleanString(value: unknown) {
@@ -66,6 +107,27 @@ function normalizeEntries(value: unknown): KeyValueEntry[] {
       return { name, value: entryValue }
     })
     .filter((entry): entry is KeyValueEntry => entry !== null)
+}
+
+export function normalizeMcpServerConfig(
+  config: McpServerConfig
+): McpServerConfig {
+  if (config.kind === "builtin-tavily") {
+    return { ...config, apiKey: config.apiKey.trim() }
+  }
+  if (config.kind === "builtin-exa") {
+    return { ...config, apiKey: config.apiKey.trim() }
+  }
+  if (config.kind === "builtin-local") {
+    return { ...config, apiKey: config.apiKey.trim() }
+  }
+  return {
+    ...config,
+    name: config.name.trim(),
+    url: config.url.trim(),
+    headers: normalizeEntries(config.headers),
+    query: normalizeEntries(config.query)
+  }
 }
 
 function normalizeRemoteConfig(value: unknown): RemoteMcpConfig | null {
@@ -95,13 +157,35 @@ export function normalizeMcpSettings(value: unknown): McpSettings {
   const servers: McpServerConfig[] = []
   const ids = new Set<string>()
   let tavily: BuiltinTavilyConfig | null = null
+  let exa: BuiltinExaConfig | null = null
+  let deepseekTools: BuiltinLocalMcpConfig | null = null
 
   if (Array.isArray(raw.servers)) {
     for (const entry of raw.servers) {
       if (!entry || typeof entry !== "object") continue
       const item = entry as Record<string, unknown>
+      const isTavily =
+        item.kind === "builtin-tavily" ||
+        (item.kind !== "remote" &&
+          item.kind !== "builtin-exa" &&
+          item.kind !== "builtin-local" &&
+          item.id === "tavily")
+      const isExa =
+        item.kind === "builtin-exa" ||
+        (item.kind !== "remote" &&
+          item.kind !== "builtin-tavily" &&
+          item.kind !== "builtin-local" &&
+          item.id === "exa")
+      const isDeepSeekTools =
+        (item.kind === "builtin-local" &&
+          item.providerId === "deepseek-tools") ||
+        (item.kind !== "remote" &&
+          item.kind !== "builtin-tavily" &&
+          item.kind !== "builtin-exa" &&
+          item.providerId === undefined &&
+          item.id === "deepseek-tools")
 
-      if (item.kind === "builtin-tavily" || item.id === "tavily") {
+      if (isTavily) {
         if (tavily) continue
         tavily = {
           id: "tavily",
@@ -112,10 +196,38 @@ export function normalizeMcpSettings(value: unknown): McpSettings {
         continue
       }
 
+      if (isExa) {
+        if (exa) continue
+        exa = {
+          id: "exa",
+          kind: "builtin-exa",
+          enabled: Boolean(item.enabled),
+          apiKey: cleanString(item.apiKey)
+        }
+        continue
+      }
+
+      if (isDeepSeekTools) {
+        if (deepseekTools) continue
+        deepseekTools = {
+          id: "deepseek-tools",
+          kind: "builtin-local",
+          providerId: "deepseek-tools",
+          enabled: Boolean(item.enabled),
+          apiKey: cleanString(item.apiKey)
+        }
+        continue
+      }
+
       if (item.kind === "remote") {
         const remote = normalizeRemoteConfig(item)
         if (!remote) continue
-        if (remote.id === "tavily" || ids.has(remote.id)) {
+        if (
+          remote.id === "tavily" ||
+          remote.id === "exa" ||
+          remote.id === "deepseek-tools" ||
+          ids.has(remote.id)
+        ) {
           remote.id = createMcpServerId()
         }
         ids.add(remote.id)
@@ -126,41 +238,61 @@ export function normalizeMcpSettings(value: unknown): McpSettings {
 
   return {
     version: 1,
-    servers: [tavily || createDefaultTavilyConfig(), ...servers]
+    servers: [
+      tavily || createDefaultTavilyConfig(),
+      exa || createDefaultExaConfig(),
+      deepseekTools || createDefaultDeepSeekToolsConfig(),
+      ...servers
+    ]
   }
 }
 
 export function getMcpServerUrl(config: McpServerConfig): string {
-  return config.kind === "builtin-tavily" ? TAVILY_MCP_URL : config.url
+  if (config.kind === "builtin-tavily") return TAVILY_MCP_URL
+  if (config.kind === "builtin-exa") return EXA_MCP_URL
+  if (config.kind === "builtin-local") {
+    return getBuiltinProvider(config.providerId)?.endpoint || ""
+  }
+  return config.url
 }
 
 export function getMcpServerName(config: McpServerConfig): string {
-  return config.kind === "builtin-tavily" ? "Tavily" : config.name
+  if (config.kind === "builtin-tavily") return "Tavily"
+  if (config.kind === "builtin-exa") return "Exa"
+  if (config.kind === "builtin-local") {
+    return getBuiltinProvider(config.providerId)?.name || config.providerId
+  }
+  return config.name
 }
 
-export function validateHttpUrl(value: string): string | null {
+export function validateHttpUrl(
+  value: string,
+  t: Translator = defaultTranslator
+): string | null {
   const trimmed = value.trim()
-  if (!trimmed) return "Server URL is required."
+  if (!trimmed) return t("validation.serverUrlRequired")
   let url: URL
   try {
     url = new URL(trimmed)
   } catch {
-    return "Enter a valid URL beginning with https://."
+    return t("validation.validHttpsUrl")
   }
-  if (url.protocol !== "https:") return "Only HTTPS MCP URLs are supported."
+  if (url.protocol !== "https:") return t("validation.mcpHttpsOnly")
   if (url.username || url.password) {
-    return "Server URLs must not contain embedded credentials."
+    return t("validation.serverEmbeddedCredentials")
   }
-  if (url.hash) return "Server URLs must not contain a hash fragment."
+  if (url.hash) return t("validation.serverNoHash")
   return null
 }
 
 function validateEntries(
   entries: KeyValueEntry[],
-  kind: "header" | "query"
+  kind: "header" | "query",
+  t: Translator
 ): string[] {
   const errors: string[] = []
   const seenHeaders = new Set<string>()
+  const kindLabel = t(kind === "header" ? "mcp.entryHeader" : "mcp.entryQuery")
 
   entries.forEach((entry, index) => {
     const name = entry.name.trim()
@@ -169,26 +301,26 @@ function validateEntries(
     if (!name && !value) return
 
     if (!name) {
-      errors.push(`${kind === "header" ? "Header" : "Query"} ${row} needs a name.`)
+      errors.push(t("validation.entryNameRequired", { kind: kindLabel, row }))
       return
     }
     if (/[\r\n]/.test(name) || /[\r\n]/.test(value)) {
-      errors.push(`${kind === "header" ? "Header" : "Query"} ${row} cannot contain line breaks.`)
+      errors.push(t("validation.entryNoLineBreaks", { kind: kindLabel, row }))
       return
     }
 
     if (kind === "header") {
       if (!HEADER_NAME_PATTERN.test(name)) {
-        errors.push(`Header ${row} has an invalid name.`)
+        errors.push(t("validation.headerInvalidName", { row }))
         return
       }
       const lower = name.toLowerCase()
       if (RESERVED_MCP_HEADERS.has(lower) || lower.startsWith("mcp-param-")) {
-        errors.push(`Header ${name} is managed by the MCP client.`)
+        errors.push(t("validation.headerManaged", { name }))
         return
       }
       if (seenHeaders.has(lower)) {
-        errors.push(`Header ${name} is duplicated.`)
+        errors.push(t("validation.headerDuplicated", { name }))
         return
       }
       seenHeaders.add(lower)
@@ -200,23 +332,39 @@ function validateEntries(
 
 export function validateMcpServerConfig(
   config: McpServerConfig,
-  options?: { forEnable?: boolean }
+  options?: { forEnable?: boolean; forVerify?: boolean; t?: Translator }
 ): string[] {
   const errors: string[] = []
+  const t = options?.t || defaultTranslator
 
-  if (config.kind === "builtin-tavily") {
-    if (options?.forEnable && !config.apiKey.trim()) {
-      errors.push("A Tavily API key is required before enabling Tavily.")
+  if (config.kind !== "remote") {
+    if (
+      config.kind === "builtin-tavily" &&
+      (options?.forEnable || options?.forVerify) &&
+      !config.apiKey.trim()
+    ) {
+      errors.push(t("validation.tavilyKeyRequired"))
+    }
+    if (
+      config.kind === "builtin-local" &&
+      (options?.forEnable || options?.forVerify)
+    ) {
+      const provider = getBuiltinProvider(config.providerId)
+      if (!provider) {
+        errors.push(`Unknown built-in MCP provider: ${config.providerId}`)
+      } else if (provider.requiresApiKey && !config.apiKey.trim()) {
+        errors.push(t(provider.apiKeyRequiredKey))
+      }
     }
     return errors
   }
 
-  const urlError = validateHttpUrl(config.url)
+  const urlError = validateHttpUrl(config.url, t)
   if (urlError) errors.push(urlError)
-  if (!config.name.trim()) errors.push("Server name is required.")
+  if (!config.name.trim()) errors.push(t("validation.serverNameRequired"))
 
-  errors.push(...validateEntries(config.headers, "header"))
-  errors.push(...validateEntries(config.query, "query"))
+  errors.push(...validateEntries(config.headers, "header", t))
+  errors.push(...validateEntries(config.query, "query", t))
 
   return errors
 }
@@ -224,10 +372,12 @@ export function validateMcpServerConfig(
 export function buildMcpRequestHeaders(
   config: McpServerConfig
 ): Record<string, string> {
-  if (config.kind === "builtin-tavily") {
-    return config.apiKey.trim()
-      ? { Authorization: `Bearer ${config.apiKey.trim()}` }
-      : {}
+  if (config.kind !== "remote") {
+    const apiKey = config.apiKey.trim()
+    if (!apiKey) return {}
+    return config.kind === "builtin-tavily" || config.kind === "builtin-local"
+      ? { Authorization: `Bearer ${apiKey}` }
+      : { "x-api-key": apiKey }
   }
 
   const headers: Record<string, string> = {}
@@ -240,7 +390,7 @@ export function buildMcpRequestHeaders(
 
 export function buildMcpRequestUrl(config: McpServerConfig): string {
   const rawUrl = getMcpServerUrl(config)
-  if (config.kind === "builtin-tavily") return rawUrl
+  if (config.kind !== "remote") return rawUrl
 
   const url = new URL(rawUrl)
   for (const entry of config.query) {

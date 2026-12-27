@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="logo-title">
+  <title id="logo-title">Spark Bubble</title>
+  <rect x="16" y="16" width="224" height="224" rx="48" fill="#0F172A"/>
+  <g transform="translate(0 -2)">
+    <path d="M90 68H166A38 38 0 0 1 204 106V132A38 38 0 0 1 166 170H112C104 180 92 192 76 198C82 188 85 178 86 168A38 38 0 0 1 52 132V106A38 38 0 0 1 90 68Z" fill="#FFFFFF"/>
+    <path d="M128 86C131 104 146 115 168 119C146 123 131 134 128 152C125 134 110 123 88 119C110 115 125 104 128 86Z" fill="#0F172A"/>
+  </g>
+</svg>

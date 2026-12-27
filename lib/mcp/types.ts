@@ -22,6 +22,26 @@ export interface BuiltinTavilyConfig {
   apiKey: string
 }
 
+export interface BuiltinExaConfig {
+  id: "exa"
+  kind: "builtin-exa"
+  enabled: boolean
+  apiKey: string
+}
+
+export interface BuiltinLocalMcpConfig {
+  id: string
+  kind: "builtin-local"
+  providerId: string
+  enabled: boolean
+  apiKey: string
+}
+
+export type BuiltinMcpConfig =
+  | BuiltinTavilyConfig
+  | BuiltinExaConfig
+  | BuiltinLocalMcpConfig
+
 export interface RemoteMcpConfig {
   id: string
   kind: "remote"
@@ -32,7 +52,11 @@ export interface RemoteMcpConfig {
   query: KeyValueEntry[]
 }
 
-export type McpServerConfig = BuiltinTavilyConfig | RemoteMcpConfig
+export type McpServerConfig =
+  | BuiltinTavilyConfig
+  | BuiltinExaConfig
+  | BuiltinLocalMcpConfig
+  | RemoteMcpConfig
 
 export interface McpSettings {
   version: 1
@@ -59,6 +83,21 @@ export interface McpToolCallResult {
   text: string
   structuredContent?: unknown
   isError: boolean
+}
+
+export interface McpToolClient {
+  readonly protocolVersion: SupportedMcpVersion | undefined
+  listTools: (
+    signal?: AbortSignal,
+    options?: { force?: boolean }
+  ) => Promise<McpTool[]>
+  callTool: (
+    name: string,
+    args: Record<string, unknown>,
+    signal?: AbortSignal
+  ) => Promise<McpToolCallResult>
+  close: () => Promise<void>
+  verify?: (signal?: AbortSignal) => Promise<void>
 }
 
 export interface McpServerState {

@@ -1,12 +1,53 @@
+import { Button } from "@/components/ui/button"
 import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type KeyboardEvent
-} from "react"
+  AgentStepLimitError,
+  runAgentLoop,
+  type AgentEvent
+} from "@/lib/agent/loop"
+import { createMcpActions } from "@/lib/agent/mcp-actions"
+import {
+  buildAttachmentContentPart,
+  getFileExtension,
+  readUploadedAttachment,
+  SUPPORTED_UPLOAD_ACCEPT,
+  type AttachmentKind,
+  type UploadedAttachment
+} from "@/lib/attachments"
+import type {
+  Message,
+  Notice,
+  PageContext,
+  PromptContext,
+  SelectedTextContext,
+  StepInfo
+} from "@/lib/chat-types"
+import {
+  buildConversationTitle,
+  loadConversations,
+  MAX_CONVERSATIONS,
+  sanitizeMessagesForStorage,
+  saveConversations,
+  type StoredConversation
+} from "@/lib/conversations"
+import { resolveLocale, type Translator } from "@/lib/i18n"
+import { I18nProvider, useI18n, useTranslator } from "@/lib/i18n/react"
+import { createLlmClient } from "@/lib/llm/client"
+import {
+  getProviderLabel,
+  validateProviderConfig,
+  type ProviderConfig
+} from "@/lib/llm/providers"
+import { McpManager } from "@/lib/mcp/manager"
+import { createDefaultMcpSettings } from "@/lib/mcp/servers"
+import { buildUserPrompt, type PromptUserMessage } from "@/lib/prompt"
+import {
+  createDefaultGeneralSettings,
+  createDefaultLlmSettings,
+  loadAppSettings,
+  subscribeSettings,
+  type AppSettings
+} from "@/lib/settings"
+import appLogo from "data-base64:~assets/logo.png"
 import {
   AlertCircle,
   Bot,
@@ -15,47 +56,37 @@ import {
   Command,
   Copy,
   FileText,
+  Film,
   Globe,
+  History,
+  Image as ImageIcon,
   KeyRound,
   Loader2,
+  Music,
   Paperclip,
-  RotateCw,
+  Plus,
   Send,
   Settings,
+  Square,
   TextCursor,
+  Trash2,
   User,
   Wrench,
   X
 } from "lucide-react"
-import JSZip from "jszip"
 import { marked } from "marked"
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions"
-
-import { Button } from "@/components/ui/button"
 import {
-  AgentStepLimitError,
-  runAgentLoop,
-  type AgentEvent
-} from "@/lib/agent/loop"
-import { createMcpActions } from "@/lib/agent/mcp-actions"
-import { createLlmClient } from "@/lib/llm/client"
-import {
-  PROVIDERS,
-  validateProviderConfig,
-  type ProviderConfig
-} from "@/lib/llm/providers"
-import { McpManager } from "@/lib/mcp/manager"
-import {
-  buildUserPrompt,
-  type PromptUserMessage
-} from "@/lib/prompt"
-import {
-  createDefaultLlmSettings,
-  loadAppSettings,
-  subscribeSettings,
-  type AppSettings
-} from "@/lib/settings"
-import { createDefaultMcpSettings } from "@/lib/mcp/servers"
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type ClipboardEvent,
+  type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent
+} from "react"
 
 import "globals.css"
 
@@ -64,79 +95,57 @@ marked.setOptions({
   breaks: true
 })
 
-const MAX_UPLOAD_DOC_BYTES = 2 * 1024 * 1024
-const MAX_UPLOAD_DOC_CHARS = 120_000
 const MAX_SELECTED_TEXT_CHARS = 8_000
-const SUPPORTED_UPLOAD_DOC_EXTENSIONS = [".txt", ".md", ".doc", ".docx"] as const
-const SUPPORTED_UPLOAD_DOC_ACCEPT = SUPPORTED_UPLOAD_DOC_EXTENSIONS.join(",")
-
-interface PageContext {
-  content: string
-  title: string
-  favicon: string
-  url: string
+const AUTO_READ_DEBOUNCE_MS = 250
+const PASTED_IMAGE_EXTENSIONS: Record<string, string> = {
+  "image/png": ".png",
+  "image/jpeg": ".jpg",
+  "image/webp": ".webp",
+  "image/gif": ".gif"
 }
+const SUPPORTED_IMAGE_EXTENSIONS = [".png", ".jpg", ".jpeg", ".webp", ".gif"]
 
-interface SelectedTextContext {
-  content: string
-  title?: string
-  url?: string
-  truncated?: boolean
-}
-
-interface UploadedDocument {
-  name: string
-  content: string
-  truncated?: boolean
-}
-
-interface PromptContext {
-  page?: { content: string; title: string; url: string }
-  uploadedDoc?: { name: string; content: string; truncated?: boolean }
-  selectedText?: {
-    content: string
-    title?: string
-    url?: string
-    truncated?: boolean
+function getClipboardImageFile(clipboardData: DataTransfer | null) {
+  if (!clipboardData) return null
+  const items = clipboardData.items
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index]
+    if (item.kind !== "file") continue
+    const file = item.getAsFile()
+    if (!file) continue
+    const mimeType = (item.type || file.type).toLowerCase()
+    if (!mimeType.startsWith("image/")) continue
+    const extension = getFileExtension(file.name)
+    if (SUPPORTED_IMAGE_EXTENSIONS.includes(extension)) return file
+    const mimeExtension = PASTED_IMAGE_EXTENSIONS[mimeType]
+    if (!mimeExtension) return file
+    return new File([file], `pasted-image${mimeExtension}`, {
+      type: file.type || mimeType
+    })
   }
-}
-
-interface StepInfo {
-  key: string
-  name: string
-  serverName?: string
-  toolName?: string
-  status: "running" | "done" | "error"
-  error?: string
-}
-
-type Notice =
-  | { kind: "settings"; message: string }
-  | { kind: "error"; message: string }
-
-interface Message {
-  id: string
-  role: "user" | "assistant"
-  content: string
-  reasoningStatus?: "thinking" | "done"
-  steps?: StepInfo[]
-  notice?: Notice
-  pageContext?: { title: string; favicon: string; url: string }
-  uploadedDoc?: { name: string }
-  selectedText?: { content: string }
-  promptContext?: PromptContext
+  return null
 }
 
 function createId() {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
     return crypto.randomUUID()
   }
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  return Date.now() + "-" + Math.random().toString(36).slice(2, 10)
 }
 
-function getFileExtension(fileName: string) {
-  const match = fileName.toLowerCase().match(/\.[^.]+$/)
-  return match ? match[0] : ""
+function useSyncedState<T>(initial: T) {
+  const [state, setState] = useState<T>(initial)
+  const ref = useRef<T>(initial)
+  const update = useCallback((updater: T | ((previous: T) => T)) => {
+    const next =
+      typeof updater === "function"
+        ? (updater as (previous: T) => T)(ref.current)
+        : updater
+    ref.current = next
+    setState(next)
+    return next
+  }, [])
+  return [state, ref, update] as const
 }
 
 function normalizeSelectedText(content: string) {
@@ -144,7 +153,7 @@ function normalizeSelectedText(content: string) {
   if (!normalized) return { content: "", truncated: false }
   if (normalized.length > MAX_SELECTED_TEXT_CHARS) {
     return {
-      content: `${normalized.slice(0, MAX_SELECTED_TEXT_CHARS)}...[truncated]`,
+      content: normalized.slice(0, MAX_SELECTED_TEXT_CHARS) + "...[truncated]",
       truncated: true
     }
   }
@@ -160,10 +169,11 @@ function getProviderConfig(settings: AppSettings): ProviderConfig {
   )
 }
 
-function getProviderConfigErrors(settings: AppSettings) {
+function getProviderConfigErrors(settings: AppSettings, t: Translator) {
   return validateProviderConfig(
     settings.llm.provider,
-    getProviderConfig(settings)
+    getProviderConfig(settings),
+    t
   )
 }
 
@@ -172,7 +182,7 @@ function toPromptUserMessage(message: Message): PromptUserMessage {
   return {
     content: message.content,
     ...(context?.page ? { pageContext: context.page } : {}),
-    ...(context?.uploadedDoc ? { uploadedDoc: context.uploadedDoc } : {}),
+    ...(context?.attachment ? { attachment: context.attachment } : {}),
     ...(context?.selectedText ? { selectedText: context.selectedText } : {})
   }
 }
@@ -187,12 +197,32 @@ function buildApiHistory(messages: Message[]): ChatCompletionMessageParam[] {
       }
       continue
     }
-    result.push({
-      role: "user",
-      content: buildUserPrompt(toPromptUserMessage(message))
-    })
+    const prompt = buildUserPrompt(toPromptUserMessage(message))
+    const attachment = message.promptContext?.attachment
+    const mediaPart = attachment ? buildAttachmentContentPart(attachment) : null
+    if (mediaPart) {
+      result.push({
+        role: "user",
+        content: [{ type: "text", text: prompt }, mediaPart]
+      })
+    } else {
+      result.push({ role: "user", content: prompt })
+    }
   }
   return result
+}
+
+function AttachmentIcon({
+  kind,
+  className
+}: {
+  kind: AttachmentKind
+  className?: string
+}) {
+  if (kind === "image") return <ImageIcon className={className} />
+  if (kind === "audio") return <Music className={className} />
+  if (kind === "video") return <Film className={className} />
+  return <FileText className={className} />
 }
 
 function RenderedMarkdown({ content }: { content: string }) {
@@ -212,6 +242,7 @@ function RenderedMarkdown({ content }: { content: string }) {
 }
 
 function CopyButton({ text }: { text: string }) {
+  const { t } = useI18n()
   const [copied, setCopied] = useState(false)
 
   const handleCopy = useCallback(() => {
@@ -226,7 +257,7 @@ function CopyButton({ text }: { text: string }) {
       type="button"
       onClick={handleCopy}
       className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100"
-      title="Copy">
+      title={t("sidepanel.copyTitle")}>
       {copied ? (
         <Check className="h-3 w-3 text-emerald-500" />
       ) : (
@@ -236,40 +267,46 @@ function CopyButton({ text }: { text: string }) {
   )
 }
 
-function stepLabel(step: StepInfo) {
-  if (step.name === "invalid-action") return "Invalid action request"
+function stepLabel(step: StepInfo, t: Translator) {
+  if (step.name === "invalid-action") return t("sidepanel.stepInvalidAction")
   const target = step.toolName || step.name
-  return step.serverName ? `${step.serverName} · ${target}` : target
+  return step.serverName ? step.serverName + " · " + target : target
 }
 
 function StepChips({ steps }: { steps: StepInfo[] }) {
+  const { t } = useI18n()
   return (
     <div className="flex flex-wrap gap-1.5">
       {steps.map((step) => {
-        const label = stepLabel(step)
+        const label = stepLabel(step, t)
         const statusIcon =
           step.status === "running" ? (
             <Loader2 className="h-3 w-3 animate-spin" />
           ) : step.status === "error" ? (
             <AlertCircle className="h-3 w-3 text-red-500" />
+          ) : step.status === "stopped" ? (
+            <Square className="h-3 w-3 fill-current text-muted-foreground" />
           ) : (
             <Check className="h-3 w-3 text-emerald-500" />
           )
         const statusText =
           step.status === "running"
-            ? `Running ${label}…`
+            ? t("sidepanel.runningStep", { label })
             : step.status === "error"
-              ? `Failed ${label}`
-              : `Completed ${label}`
+              ? t("sidepanel.failedStep", { label })
+              : step.status === "stopped"
+                ? t("sidepanel.stoppedStep", { label })
+                : t("sidepanel.completedStep", { label })
         return (
           <span
             key={step.key}
             title={step.error ? step.error.slice(0, 500) : undefined}
-            className={`inline-flex max-w-full items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs ${
-              step.status === "error"
+            className={
+              "inline-flex max-w-full items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs " +
+              (step.status === "error"
                 ? "bg-red-50 text-red-600 dark:bg-red-950 dark:text-red-400"
-                : "bg-muted text-muted-foreground"
-            }`}>
+                : "bg-muted text-muted-foreground")
+            }>
             {statusIcon}
             <Wrench className="h-3 w-3 shrink-0" />
             <span className="truncate">{statusText}</span>
@@ -280,23 +317,39 @@ function StepChips({ steps }: { steps: StepInfo[] }) {
   )
 }
 
+function openSettingsTab(tab: "general" | "llm" | "mcp") {
+  chrome.tabs.create({
+    url: chrome.runtime.getURL("options.html") + "#" + tab
+  })
+}
+
 function NoticeCard({ notice }: { notice: Notice }) {
+  const { t } = useI18n()
   if (notice.kind === "settings") {
     return (
       <div className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3.5 text-sm dark:border-amber-800 dark:bg-amber-950">
         <div className="flex items-center gap-2 font-medium text-amber-800 dark:text-amber-200">
           <KeyRound className="h-4 w-4" />
-          LLM Settings Required
+          {t("sidepanel.llmSettingsRequired")}
         </div>
         <p className="text-amber-700 dark:text-amber-300">{notice.message}</p>
         <Button
           variant="outline"
           size="sm"
-          onClick={() => chrome.runtime.openOptionsPage()}
+          onClick={() => openSettingsTab("llm")}
           className="w-fit border-amber-300 text-amber-800 hover:bg-amber-100 dark:border-amber-700 dark:text-amber-200 dark:hover:bg-amber-900">
           <Settings className="h-3.5 w-3.5" />
-          Open Settings
+          {t("common.openSettings")}
         </Button>
+      </div>
+    )
+  }
+
+  if (notice.kind === "stopped") {
+    return (
+      <div className="flex items-center gap-2 rounded-2xl border bg-muted/40 px-3.5 py-2.5 text-xs text-muted-foreground">
+        <Square className="h-3 w-3 shrink-0 fill-current" />
+        <span className="min-w-0 break-words">{notice.message}</span>
       </div>
     )
   }
@@ -305,7 +358,7 @@ function NoticeCard({ notice }: { notice: Notice }) {
     <div className="flex items-start gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
       <div className="min-w-0 break-words">
-        <div className="font-medium">Request failed</div>
+        <div className="font-medium">{t("sidepanel.requestFailed")}</div>
         <div className="mt-0.5 whitespace-pre-wrap">{notice.message}</div>
       </div>
     </div>
@@ -321,22 +374,28 @@ function MessageBubble({
   isStreaming?: boolean
   loadingStatus?: string | null
 }) {
+  const { t } = useI18n()
   const isUser = message.role === "user"
   const hasContent = message.content.length > 0
   const hasSteps = Boolean(message.steps && message.steps.length > 0)
 
   return (
-    <div className={`group mb-3 flex ${isUser ? "justify-end" : "justify-start"}`}>
+    <div
+      className={
+        "group mb-3 flex " + (isUser ? "justify-end" : "justify-start")
+      }>
       <div
-        className={`flex min-w-0 max-w-[calc(100%-2.5rem)] gap-2 ${
-          isUser ? "flex-row-reverse" : "flex-row"
-        }`}>
+        className={
+          "flex min-w-0 max-w-[calc(100%-2.5rem)] gap-2 " +
+          (isUser ? "flex-row-reverse" : "flex-row")
+        }>
         <div
-          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
-            isUser
+          className={
+            "flex h-7 w-7 shrink-0 items-center justify-center rounded-full " +
+            (isUser
               ? "bg-primary text-primary-foreground"
-              : "bg-secondary text-secondary-foreground"
-          }`}>
+              : "bg-secondary text-secondary-foreground")
+          }>
           {isUser ? <User className="h-4 w-4" /> : <Bot className="h-4 w-4" />}
         </div>
 
@@ -350,8 +409,8 @@ function MessageBubble({
               )}
               <Brain className="h-3 w-3" />
               {message.reasoningStatus === "thinking"
-                ? "Thinking…"
-                : "Thought complete"}
+                ? t("common.thinking")
+                : t("common.thoughtComplete")}
             </span>
           )}
 
@@ -375,13 +434,16 @@ function MessageBubble({
               </span>
             </div>
           )}
-          {isUser && message.uploadedDoc && (
+          {isUser && message.attachment && (
             <div className="flex items-center gap-1.5 rounded-lg bg-primary/10 px-2.5 py-1.5 text-xs text-primary">
-              <FileText className="h-3.5 w-3.5" />
+              <AttachmentIcon
+                kind={message.attachment.kind}
+                className="h-3.5 w-3.5"
+              />
               <span
                 className="max-w-[180px] truncate"
-                title={message.uploadedDoc.name}>
-                {message.uploadedDoc.name}
+                title={message.attachment.name}>
+                {message.attachment.name}
               </span>
             </div>
           )}
@@ -398,23 +460,24 @@ function MessageBubble({
 
           {(hasContent || (!isUser && isStreaming && !message.notice)) && (
             <div
-              className={`overflow-hidden rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
-                isUser
+              className={
+                "overflow-hidden rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed " +
+                (isUser
                   ? "bg-primary text-primary-foreground"
-                  : "bg-secondary text-secondary-foreground"
-              }`}>
+                  : "bg-secondary text-secondary-foreground")
+              }>
               {isUser ? (
                 <div className="whitespace-pre-wrap break-words">
                   {message.content}
                 </div>
               ) : hasContent ? (
-                <div className="markdown-body min-w-0 break-words overflow-hidden">
+                <div className="markdown-body min-w-0 overflow-hidden break-words">
                   <RenderedMarkdown content={message.content} />
                 </div>
               ) : (
                 <div className="flex items-center gap-2 text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin opacity-60" />
-                  <span>{loadingStatus || "Working…"}</span>
+                  <span>{loadingStatus || t("common.working")}</span>
                 </div>
               )}
             </div>
@@ -432,23 +495,59 @@ function MessageBubble({
 }
 
 function SidePanelChat() {
-  const [messages, setMessages] = useState<Message[]>([])
+  const [messages, messagesRef, applyMessages] = useSyncedState<Message[]>([])
+  const [queuedMessages, queuedMessagesRef, applyQueued] = useSyncedState<
+    Message[]
+  >([])
+  const [conversations, setConversations] = useState<StoredConversation[]>([])
+  const conversationsRef = useRef<StoredConversation[]>([])
+  const [activeConversationId, setActiveConversationId] = useState<
+    string | null
+  >(null)
+  const activeConversationIdRef = useRef<string | null>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [historyDragOffset, setHistoryDragOffset] = useState(0)
+  const [historyDragging, setHistoryDragging] = useState(false)
+  const historyDragRef = useRef<{
+    pointerId: number
+    startY: number
+    lastY: number
+    lastTime: number
+    velocity: number
+  } | null>(null)
   const [input, setInput] = useState("")
   const [selectedTextContext, setSelectedTextContext] =
     useState<SelectedTextContext | null>(null)
-  const [uploadedDoc, setUploadedDoc] = useState<UploadedDocument | null>(null)
+  const [uploadedAttachment, setUploadedAttachment] =
+    useState<UploadedAttachment | null>(null)
   const [isLoading, setIsLoading] = useState(false)
+  const isLoadingRef = useRef(false)
   const [loadingStatus, setLoadingStatus] = useState<string | null>(null)
   const [mcpWarning, setMcpWarning] = useState<string | null>(null)
   const [pageContext, setPageContext] = useState<PageContext | null>(null)
   const [isReadingPage, setIsReadingPage] = useState(false)
-  const [isReadingDoc, setIsReadingDoc] = useState(false)
+  const [isReadingAttachment, setIsReadingAttachment] = useState(false)
   const [appSettings, setAppSettings] = useState<AppSettings>({
+    general: createDefaultGeneralSettings(),
     llm: createDefaultLlmSettings(),
     mcp: createDefaultMcpSettings()
   })
   const [settingsLoaded, setSettingsLoaded] = useState(false)
-  const [settingsLoadError, setSettingsLoadError] = useState<string | null>(null)
+  const [settingsLoadError, setSettingsLoadError] = useState<string | null>(
+    null
+  )
+
+  const locale = resolveLocale(appSettings.general.language)
+  const { t } = useTranslator(locale)
+  const appSettingsRef = useRef(appSettings)
+  appSettingsRef.current = appSettings
+  const tRef = useRef(t)
+  tRef.current = t
+
+  const setLoadingState = useCallback((value: boolean) => {
+    isLoadingRef.current = value
+    setIsLoading(value)
+  }, [])
 
   const mcpManagerRef = useRef<McpManager | null>(null)
   if (!mcpManagerRef.current) mcpManagerRef.current = new McpManager()
@@ -458,6 +557,9 @@ function SidePanelChat() {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const abortControllerRef = useRef<AbortController | null>(null)
   const activeRequestIdRef = useRef(0)
+  const pageReadSeqRef = useRef(0)
+  const autoReadSuppressedRef = useRef(false)
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -472,7 +574,9 @@ function SidePanelChat() {
       .catch((error) => {
         if (cancelled) return
         setSettingsLoadError(
-          error instanceof Error ? error.message : "Failed to load settings."
+          error instanceof Error
+            ? error.message
+            : t("common.failedToLoadSettings")
         )
         setSettingsLoaded(true)
       })
@@ -491,9 +595,53 @@ function SidePanelChat() {
   }, [])
 
   useEffect(() => {
+    if (!settingsLoaded) return
+    inputRef.current?.focus()
+  }, [settingsLoaded])
+
+  useEffect(() => {
+    let cancelled = false
+    loadConversations()
+      .then((stored) => {
+        if (cancelled) return
+        conversationsRef.current = stored
+        setConversations(stored)
+      })
+      .catch((error) => {
+        console.error("Failed to load conversations:", error)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!historyOpen) return
+    const handleEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") setHistoryOpen(false)
+    }
+    document.addEventListener("keydown", handleEscape)
+    return () => document.removeEventListener("keydown", handleEscape)
+  }, [historyOpen])
+
+  useEffect(() => {
+    if (messagesRef.current.length === 0) return
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+    saveTimerRef.current = setTimeout(() => {
+      saveTimerRef.current = null
+      persistNow()
+    }, 500)
+  }, [messages])
+
+  useEffect(() => {
     return () => {
       activeRequestIdRef.current += 1
       abortControllerRef.current?.abort()
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current)
+        saveTimerRef.current = null
+        persistNow()
+      }
       void mcpManagerRef.current?.closeAll()
     }
   }, [])
@@ -539,12 +687,19 @@ function SidePanelChat() {
     scrollToBottom()
   }, [messages, scrollToBottom])
 
-  const readCurrentPage = useCallback(async () => {
-    if (isReadingPage) return
+  const readActivePage = useCallback(async () => {
+    const seq = ++pageReadSeqRef.current
     setIsReadingPage(true)
     try {
-      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
-      if (!tab?.id || !tab.url) return
+      const [tab] = await chrome.tabs.query({
+        active: true,
+        currentWindow: true
+      })
+      if (seq !== pageReadSeqRef.current) return
+      if (!tab?.id || !tab.url || !/^https?:\/\//i.test(tab.url)) {
+        setPageContext(null)
+        return
+      }
 
       const results = await chrome.scripting.executeScript({
         target: { tabId: tab.id },
@@ -557,6 +712,18 @@ function SidePanelChat() {
         }
       })
 
+      const [current] = await chrome.tabs.query({
+        active: true,
+        currentWindow: true
+      })
+      if (
+        seq !== pageReadSeqRef.current ||
+        current?.id !== tab.id ||
+        (current?.url && current.url !== tab.url)
+      ) {
+        return
+      }
+
       const text = results?.[0]?.result
       if (text) {
         setPageContext({
@@ -565,114 +732,126 @@ function SidePanelChat() {
           favicon: tab.favIconUrl || "",
           url: tab.url
         })
+      } else {
+        setPageContext(null)
       }
     } catch (error) {
+      if (seq === pageReadSeqRef.current) setPageContext(null)
       console.error("Failed to read page:", error)
     } finally {
-      setIsReadingPage(false)
+      if (seq === pageReadSeqRef.current) setIsReadingPage(false)
     }
-  }, [isReadingPage])
-
-  const readUploadedDocument = useCallback(async (file: File) => {
-    if (file.size > MAX_UPLOAD_DOC_BYTES) {
-      throw new Error(
-        `File too large. Maximum size is ${MAX_UPLOAD_DOC_BYTES / 1024 / 1024}MB.`
-      )
-    }
-
-    const ext = getFileExtension(file.name)
-    if (
-      !SUPPORTED_UPLOAD_DOC_EXTENSIONS.includes(
-        ext as (typeof SUPPORTED_UPLOAD_DOC_EXTENSIONS)[number]
-      )
-    ) {
-      throw new Error("Unsupported file type. Please upload txt, md, doc, or docx.")
-    }
-
-    let content = ""
-
-    if (ext === ".txt" || ext === ".md") {
-      content = await file.text()
-    } else if (ext === ".docx") {
-      const buffer = await file.arrayBuffer()
-      const zip = await JSZip.loadAsync(buffer)
-      const documentXmlFile = zip.file("word/document.xml")
-      if (!documentXmlFile) {
-        throw new Error("This DOCX file cannot be parsed.")
-      }
-
-      const documentXml = await documentXmlFile.async("text")
-      const xmlDoc = new DOMParser().parseFromString(
-        documentXml,
-        "application/xml"
-      )
-      if (xmlDoc.querySelector("parsererror")) {
-        throw new Error("Failed to parse DOCX content.")
-      }
-
-      const paragraphs = Array.from(xmlDoc.getElementsByTagName("w:p"))
-        .map((paragraph) =>
-          Array.from(paragraph.getElementsByTagName("w:t"))
-            .map((node) => node.textContent || "")
-            .join("")
-        )
-        .filter(Boolean)
-      content = paragraphs.join("\n")
-    } else {
-      const buffer = await file.arrayBuffer()
-      content = new TextDecoder("windows-1252")
-        .decode(buffer)
-        .replace(/[^\x09\x0A\x0D\x20-\x7E\u00A0-\u00FF]/g, " ")
-    }
-
-    const normalized = content
-      .replace(/\u0000/g, "")
-      .replace(/\n{3,}/g, "\n\n")
-      .trim()
-    if (!normalized) {
-      throw new Error("No readable text was found in this document.")
-    }
-
-    if (normalized.length > MAX_UPLOAD_DOC_CHARS) {
-      return {
-        content: `${normalized.slice(0, MAX_UPLOAD_DOC_CHARS)}\n\n...[truncated]`,
-        truncated: true
-      }
-    }
-
-    return { content: normalized, truncated: false }
   }, [])
 
-  const handleDocUpload = useCallback(
+  useEffect(() => {
+    if (!settingsLoaded || !appSettings.general.autoReadPageContext) return
+
+    let cancelled = false
+    let windowId: number | null = null
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null
+    autoReadSuppressedRef.current = false
+
+    const scheduleRead = (resetSuppression: boolean) => {
+      if (cancelled) return
+      if (resetSuppression) autoReadSuppressedRef.current = false
+      if (debounceTimer) clearTimeout(debounceTimer)
+      debounceTimer = setTimeout(() => {
+        if (cancelled || autoReadSuppressedRef.current) return
+        void readActivePage()
+      }, AUTO_READ_DEBOUNCE_MS)
+    }
+
+    const setupWindow = async () => {
+      try {
+        const win = await chrome.windows.getCurrent()
+        windowId = win.id ?? null
+      } catch {
+        windowId = null
+      }
+      if (!cancelled) scheduleRead(false)
+    }
+    void setupWindow()
+
+    const onActivated = (info: chrome.tabs.TabActiveInfo) => {
+      if (windowId !== null && info.windowId !== windowId) return
+      scheduleRead(true)
+    }
+
+    const onUpdated = (
+      _tabId: number,
+      changeInfo: chrome.tabs.TabChangeInfo,
+      tab: chrome.tabs.Tab
+    ) => {
+      if (windowId !== null && tab.windowId !== windowId) return
+      if (!tab.active) return
+      if (changeInfo.status !== "complete" && !changeInfo.url) return
+      scheduleRead(true)
+    }
+
+    chrome.tabs.onActivated.addListener(onActivated)
+    chrome.tabs.onUpdated.addListener(onUpdated)
+
+    return () => {
+      cancelled = true
+      if (debounceTimer) clearTimeout(debounceTimer)
+      chrome.tabs.onActivated.removeListener(onActivated)
+      chrome.tabs.onUpdated.removeListener(onUpdated)
+    }
+  }, [settingsLoaded, appSettings.general.autoReadPageContext, readActivePage])
+
+  const attachFile = useCallback(
+    async (file: File) => {
+      if (isReadingAttachment) return
+
+      setIsReadingAttachment(true)
+      try {
+        const attachment = await readUploadedAttachment(file, t)
+        setUploadedAttachment(attachment)
+      } catch (error) {
+        const message =
+          error instanceof Error
+            ? error.message
+            : t("sidepanel.uploadReadFailed")
+        console.error("Failed to read uploaded attachment:", error)
+        window.alert(message)
+      } finally {
+        setIsReadingAttachment(false)
+      }
+    },
+    [isReadingAttachment, t]
+  )
+
+  const handleAttachmentUpload = useCallback(
     async (event: ChangeEvent<HTMLInputElement>) => {
       const file = event.target.files?.[0]
       event.target.value = ""
-      if (!file || isLoading || isReadingDoc) return
-
-      setIsReadingDoc(true)
-      try {
-        const document = await readUploadedDocument(file)
-        setUploadedDoc({
-          name: file.name,
-          content: document.content,
-          truncated: document.truncated
-        })
-      } catch (error) {
-        const message =
-          error instanceof Error ? error.message : "Failed to read document."
-        console.error("Failed to read uploaded document:", error)
-        window.alert(message)
-      } finally {
-        setIsReadingDoc(false)
-      }
+      if (!file) return
+      await attachFile(file)
     },
-    [isLoading, isReadingDoc, readUploadedDocument]
+    [attachFile]
   )
 
-  const sendMessage = useCallback(async () => {
-    const text = input.trim()
-    if (!text || isLoading || !settingsLoaded) return
+  const handlePaste = useCallback(
+    (event: ClipboardEvent<HTMLTextAreaElement>) => {
+      const imageFile = getClipboardImageFile(event.clipboardData)
+      if (!imageFile) return
+      event.preventDefault()
+      void attachFile(imageFile)
+    },
+    [attachFile]
+  )
 
+  const handleReadPage = useCallback(() => {
+    autoReadSuppressedRef.current = false
+    void readActivePage()
+  }, [readActivePage])
+
+  const handleRemovePageContext = useCallback(() => {
+    autoReadSuppressedRef.current = true
+    setPageContext(null)
+  }, [])
+
+  function buildUserMessage(text: string): Message {
     const promptContext: PromptContext = {
       ...(pageContext
         ? {
@@ -683,15 +862,7 @@ function SidePanelChat() {
             }
           }
         : {}),
-      ...(uploadedDoc
-        ? {
-            uploadedDoc: {
-              name: uploadedDoc.name,
-              content: uploadedDoc.content,
-              truncated: uploadedDoc.truncated
-            }
-          }
-        : {}),
+      ...(uploadedAttachment ? { attachment: uploadedAttachment } : {}),
       ...(selectedTextContext
         ? {
             selectedText: {
@@ -704,7 +875,7 @@ function SidePanelChat() {
         : {})
     }
 
-    const userMessage: Message = {
+    return {
       id: createId(),
       role: "user",
       content: text,
@@ -717,56 +888,145 @@ function SidePanelChat() {
             }
           }
         : {}),
-      ...(uploadedDoc ? { uploadedDoc: { name: uploadedDoc.name } } : {}),
+      ...(uploadedAttachment
+        ? {
+            attachment: {
+              name: uploadedAttachment.name,
+              kind: uploadedAttachment.kind
+            }
+          }
+        : {}),
       ...(selectedTextContext
         ? { selectedText: { content: selectedTextContext.content } }
         : {}),
       ...(Object.keys(promptContext).length > 0 ? { promptContext } : {})
     }
-    const updatedMessages = [...messages, userMessage]
+  }
 
-    setMessages(updatedMessages)
-    setInput("")
-    setPageContext(null)
-    setUploadedDoc(null)
-    setSelectedTextContext(null)
+  function persistNow() {
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current)
+      saveTimerRef.current = null
+    }
+    const current = messagesRef.current
+    if (current.length === 0) return
+    let conversationId = activeConversationIdRef.current
+    if (!conversationId) {
+      conversationId = createId()
+      activeConversationIdRef.current = conversationId
+      setActiveConversationId(conversationId)
+    }
+    const now = Date.now()
+    const existing = conversationsRef.current.find(
+      (conversation) => conversation.id === conversationId
+    )
+    const stored: StoredConversation = {
+      id: conversationId,
+      title: buildConversationTitle(
+        current,
+        tRef.current("sidepanel.newChatTitle")
+      ),
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+      messages: sanitizeMessagesForStorage(current)
+    }
+    const next = [
+      stored,
+      ...conversationsRef.current.filter(
+        (conversation) => conversation.id !== conversationId
+      )
+    ]
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, MAX_CONVERSATIONS)
+    conversationsRef.current = next
+    setConversations(next)
+    void saveConversations(next).catch((error) =>
+      console.error("Failed to save conversations:", error)
+    )
+  }
 
-    const configErrors = getProviderConfigErrors(appSettings)
+  function finalizeActiveAssistant(options?: { removeIfEmpty?: boolean }) {
+    const previous = messagesRef.current
+    const lastIndex = previous.length - 1
+    const last = previous[lastIndex]
+    if (!last || last.role !== "assistant" || last.notice) return
+    if (
+      options?.removeIfEmpty &&
+      !last.content.trim() &&
+      !(last.steps && last.steps.length > 0)
+    ) {
+      applyMessages(previous.slice(0, lastIndex))
+      return
+    }
+    const updatedMessage: Message = {
+      ...last,
+      steps: last.steps?.map((step) =>
+        step.status === "running"
+          ? { ...step, status: "stopped" as const }
+          : step
+      ),
+      notice: {
+        kind: "stopped",
+        message: tRef.current("sidepanel.stoppedResponse")
+      }
+    }
+    if (updatedMessage.reasoningStatus === "thinking") {
+      delete updatedMessage.reasoningStatus
+    }
+    applyMessages([...previous.slice(0, lastIndex), updatedMessage])
+  }
+
+  function abortActiveRequest() {
+    activeRequestIdRef.current += 1
+    abortControllerRef.current?.abort()
+    abortControllerRef.current = null
+    setLoadingState(false)
+    setLoadingStatus(null)
+    setMcpWarning(null)
+  }
+
+  function startRequest(baseMessages: Message[]) {
+    const settings = appSettingsRef.current
+    const translate = tRef.current
+    const configErrors = getProviderConfigErrors(settings, translate)
     if (configErrors.length > 0) {
-      setMessages([
-        ...updatedMessages,
+      applyMessages([
+        ...baseMessages,
         {
           id: createId(),
           role: "assistant",
           content: "",
           notice: {
             kind: "settings",
-            message: `Configure ${PROVIDERS[appSettings.llm.provider].label} before sending a message. ${configErrors.join(" ")}`
+            message: translate("sidepanel.configureProvider", {
+              provider: getProviderLabel(settings.llm.provider, translate),
+              errors: configErrors.join(" ")
+            })
           }
         }
       ])
       return
     }
 
-    const providerId = appSettings.llm.provider
-    const providerConfig = getProviderConfig(appSettings)
+    const providerId = settings.llm.provider
+    const providerConfig = getProviderConfig(settings)
     const assistantId = createId()
     const requestId = activeRequestIdRef.current + 1
     activeRequestIdRef.current = requestId
     const controller = new AbortController()
     abortControllerRef.current = controller
 
-    setIsLoading(true)
-    setLoadingStatus("Connecting MCP servers…")
+    setLoadingState(true)
+    setLoadingStatus(translate("sidepanel.connectingMcp"))
     setMcpWarning(null)
-    setMessages([
-      ...updatedMessages,
+    applyMessages([
+      ...baseMessages,
       { id: assistantId, role: "assistant", content: "", steps: [] }
     ])
 
     const patchAssistant = (updater: (message: Message) => Message) => {
-      setMessages((previous) =>
-        previous.map((message) =>
+      applyMessages(
+        messagesRef.current.map((message) =>
           message.id === assistantId ? updater(message) : message
         )
       )
@@ -781,7 +1041,10 @@ function SidePanelChat() {
       patchAssistant((message) => {
         const steps = [...(message.steps || [])]
         for (let index = steps.length - 1; index >= 0; index -= 1) {
-          if (steps[index].name === event.name && steps[index].status === "running") {
+          if (
+            steps[index].name === event.name &&
+            steps[index].status === "running"
+          ) {
             steps[index] = {
               ...steps[index],
               status,
@@ -796,7 +1059,7 @@ function SidePanelChat() {
         if (status === "error") {
           stepCounter += 1
           steps.push({
-            key: `${assistantId}-${stepCounter}`,
+            key: assistantId + "-" + stepCounter,
             name: event.name,
             serverName: "serverName" in event ? event.serverName : undefined,
             toolName: "toolName" in event ? event.toolName : undefined,
@@ -808,413 +1071,729 @@ function SidePanelChat() {
       })
     }
 
-    try {
-      const manager = mcpManagerRef.current
-      if (!manager) throw new Error("MCP manager is unavailable.")
-      manager.setServers(appSettings.mcp.servers)
+    void (async () => {
+      try {
+        const manager = mcpManagerRef.current
+        if (!manager) {
+          throw new Error(translate("sidepanel.mcpManagerUnavailable"))
+        }
+        manager.setServers(settings.mcp.servers)
 
-      const discovery = await manager.discoverEnabled({
-        signal: controller.signal
-      })
-      if (controller.signal.aborted || activeRequestIdRef.current !== requestId) {
-        return
-      }
-
-      if (discovery.failures.length > 0) {
-        setMcpWarning(
-          `Unavailable MCP servers: ${discovery.failures
-            .map((failure) => failure.serverName)
-            .join(", ")}. Check Settings for details.`
-        )
-      }
-
-      const actions = createMcpActions(discovery.servers)
-      setLoadingStatus(null)
-
-      const client = createLlmClient(providerId, providerConfig)
-      const apiMessages = buildApiHistory(updatedMessages)
-
-      for await (const event of runAgentLoop({
-        client,
-        model: providerConfig.model.trim(),
-        messages: apiMessages,
-        actions,
-        signal: controller.signal
-      })) {
-        if (controller.signal.aborted || activeRequestIdRef.current !== requestId) {
+        const discovery = await manager.discoverEnabled({
+          signal: controller.signal
+        })
+        if (
+          controller.signal.aborted ||
+          activeRequestIdRef.current !== requestId
+        ) {
           return
         }
 
-        switch (event.type) {
-          case "reasoning_start":
-            patchAssistant((message) => ({
-              ...message,
-              reasoningStatus: "thinking"
-            }))
-            break
-          case "reasoning_end":
-            patchAssistant((message) => ({
-              ...message,
-              reasoningStatus: "done"
-            }))
-            break
-          case "text_delta":
-            fullContent += event.delta
-            setLoadingStatus(null)
-            patchAssistant((message) => ({
-              ...message,
-              content: message.content + event.delta
-            }))
-            break
-          case "action_start":
-            stepCounter += 1
-            setLoadingStatus(null)
-            patchAssistant((message) => ({
-              ...message,
-              steps: [
-                ...(message.steps || []),
-                {
-                  key: `${assistantId}-${stepCounter}`,
-                  name: event.name,
-                  serverName: event.serverName,
-                  toolName: event.toolName,
-                  status: "running"
-                }
-              ]
-            }))
-            break
-          case "action_end":
-            updateStep(event, "done")
-            break
-          case "action_error":
-            updateStep(event, "error")
-            break
+        if (discovery.failures.length > 0) {
+          setMcpWarning(
+            translate("sidepanel.unavailableMcp", {
+              servers: discovery.failures
+                .map((failure) => failure.serverName)
+                .join(", ")
+            })
+          )
+        }
+
+        const actions = createMcpActions(discovery.servers)
+        setLoadingStatus(null)
+
+        const client = createLlmClient(providerId, providerConfig)
+        const apiMessages = buildApiHistory(baseMessages)
+
+        for await (const event of runAgentLoop({
+          client,
+          model: providerConfig.model.trim(),
+          messages: apiMessages,
+          actions,
+          signal: controller.signal
+        })) {
+          if (
+            controller.signal.aborted ||
+            activeRequestIdRef.current !== requestId
+          ) {
+            return
+          }
+
+          switch (event.type) {
+            case "reasoning_start":
+              patchAssistant((message) => ({
+                ...message,
+                reasoningStatus: "thinking"
+              }))
+              break
+            case "reasoning_end":
+              patchAssistant((message) => ({
+                ...message,
+                reasoningStatus: "done"
+              }))
+              break
+            case "text_delta":
+              fullContent += event.delta
+              setLoadingStatus(null)
+              patchAssistant((message) => ({
+                ...message,
+                content: message.content + event.delta
+              }))
+              break
+            case "action_start":
+              stepCounter += 1
+              setLoadingStatus(null)
+              patchAssistant((message) => ({
+                ...message,
+                steps: [
+                  ...(message.steps || []),
+                  {
+                    key: assistantId + "-" + stepCounter,
+                    name: event.name,
+                    serverName: event.serverName,
+                    toolName: event.toolName,
+                    status: "running"
+                  }
+                ]
+              }))
+              break
+            case "action_end":
+              updateStep(event, "done")
+              break
+            case "action_error":
+              updateStep(event, "error")
+              break
+          }
+        }
+
+        if (
+          controller.signal.aborted ||
+          activeRequestIdRef.current !== requestId
+        ) {
+          return
+        }
+
+        if (!fullContent.trim()) {
+          patchAssistant((message) => ({
+            ...message,
+            notice: {
+              kind: "error",
+              message: translate("sidepanel.emptyResponse")
+            }
+          }))
+        }
+      } catch (error) {
+        if (
+          controller.signal.aborted ||
+          activeRequestIdRef.current !== requestId
+        ) {
+          return
+        }
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return
+        }
+
+        const message =
+          error instanceof AgentStepLimitError
+            ? error.message
+            : error instanceof Error
+              ? error.message
+              : translate("sidepanel.unknownError")
+        patchAssistant((current) => ({
+          ...current,
+          notice: { kind: "error", message }
+        }))
+      } finally {
+        if (activeRequestIdRef.current === requestId) {
+          abortControllerRef.current = null
+          setLoadingState(false)
+          setLoadingStatus(null)
+          persistNow()
+          const queued = queuedMessagesRef.current
+          if (queued.length > 0) {
+            const [nextMessage] = queued
+            applyQueued(queued.slice(1))
+            startRequest([...messagesRef.current, nextMessage])
+          } else {
+            requestAnimationFrame(() => inputRef.current?.focus())
+          }
         }
       }
+    })()
+  }
 
-      if (controller.signal.aborted || activeRequestIdRef.current !== requestId) {
-        return
-      }
+  function sendMessage() {
+    const text = input.trim()
+    if (!text || !settingsLoaded) return
 
-      if (!fullContent.trim()) {
-        patchAssistant((message) => ({
-          ...message,
-          notice: {
-            kind: "error",
-            message: "Sorry, I received an empty response. Please try again."
-          }
-        }))
-      }
-    } catch (error) {
-      if (
-        controller.signal.aborted ||
-        activeRequestIdRef.current !== requestId
-      ) {
-        return
-      }
-      if (error instanceof DOMException && error.name === "AbortError") {
-        return
-      }
+    const userMessage = buildUserMessage(text)
+    setInput("")
+    setPageContext(null)
+    setUploadedAttachment(null)
+    setSelectedTextContext(null)
 
-      const message =
-        error instanceof AgentStepLimitError
-          ? error.message
-          : error instanceof Error
-            ? error.message
-            : "An unknown error occurred"
-      patchAssistant((current) => ({
-        ...current,
-        notice: { kind: "error", message }
-      }))
-    } finally {
-      if (activeRequestIdRef.current === requestId) {
-        abortControllerRef.current = null
-        setIsLoading(false)
-        setLoadingStatus(null)
-        requestAnimationFrame(() => inputRef.current?.focus())
-      }
+    if (
+      appSettingsRef.current.general.autoReadPageContext &&
+      !autoReadSuppressedRef.current
+    ) {
+      void readActivePage()
     }
-  }, [
-    input,
-    isLoading,
-    settingsLoaded,
-    messages,
-    appSettings,
-    pageContext,
-    uploadedDoc,
-    selectedTextContext
-  ])
 
-  const handleKeyDown = useCallback(
-    (event: KeyboardEvent<HTMLTextAreaElement>) => {
-      if (event.key === "Enter" && !event.shiftKey) {
-        event.preventDefault()
-        sendMessage()
+    if (isLoadingRef.current) {
+      if (appSettingsRef.current.general.followUpBehavior === "interrupt") {
+        abortActiveRequest()
+        applyQueued([])
+        finalizeActiveAssistant({ removeIfEmpty: true })
+        persistNow()
+        startRequest([...messagesRef.current, userMessage])
+      } else {
+        applyQueued((previous) => [...previous, userMessage])
       }
-    },
-    [sendMessage]
-  )
+      return
+    }
 
-  const clearChat = useCallback(() => {
-    activeRequestIdRef.current += 1
-    abortControllerRef.current?.abort()
-    abortControllerRef.current = null
-    setIsLoading(false)
+    startRequest([...messagesRef.current, userMessage])
+  }
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== "Enter" || event.shiftKey) return
+    // Ignore the Enter that confirms an IME composition (e.g. Chinese input);
+    // keyCode 229 covers browsers where isComposing is already false.
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return
+    event.preventDefault()
+    sendMessage()
+  }
+
+  function stopMessage() {
+    if (!isLoadingRef.current) return
+    abortActiveRequest()
+    applyQueued([])
+    finalizeActiveAssistant()
+    persistNow()
+    requestAnimationFrame(() => inputRef.current?.focus())
+  }
+
+  function removeQueuedMessage(id: string) {
+    applyQueued((previous) => previous.filter((message) => message.id !== id))
+  }
+
+  function clearChat() {
+    if (isLoadingRef.current) {
+      abortActiveRequest()
+      finalizeActiveAssistant({ removeIfEmpty: true })
+    }
+    applyQueued([])
+    persistNow()
+    applyMessages([])
+    activeConversationIdRef.current = null
+    setActiveConversationId(null)
+    setInput("")
+    setHistoryOpen(false)
+    requestAnimationFrame(() => inputRef.current?.focus())
+  }
+
+  function openConversation(conversationId: string) {
+    setHistoryOpen(false)
+    if (conversationId === activeConversationIdRef.current) return
+    if (isLoadingRef.current) {
+      abortActiveRequest()
+      finalizeActiveAssistant({ removeIfEmpty: true })
+    }
+    applyQueued([])
+    persistNow()
+    const target = conversationsRef.current.find(
+      (conversation) => conversation.id === conversationId
+    )
+    if (!target) return
+    activeConversationIdRef.current = target.id
+    setActiveConversationId(target.id)
+    applyMessages(target.messages)
     setLoadingStatus(null)
     setMcpWarning(null)
-    setMessages([])
-    setInput("")
     requestAnimationFrame(() => inputRef.current?.focus())
-  }, [])
+  }
 
-  const provider = PROVIDERS[appSettings.llm.provider]
+  function deleteConversation(conversationId: string) {
+    const next = conversationsRef.current.filter(
+      (conversation) => conversation.id !== conversationId
+    )
+    conversationsRef.current = next
+    setConversations(next)
+    void saveConversations(next).catch((error) =>
+      console.error("Failed to delete conversation:", error)
+    )
+    if (activeConversationIdRef.current === conversationId) {
+      if (isLoadingRef.current) {
+        abortActiveRequest()
+      }
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current)
+        saveTimerRef.current = null
+      }
+      applyQueued([])
+      applyMessages([])
+      activeConversationIdRef.current = null
+      setActiveConversationId(null)
+      setInput("")
+    }
+  }
+
+  function handleHistoryPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if ((event.target as HTMLElement).closest("button")) return
+    event.currentTarget.setPointerCapture(event.pointerId)
+    historyDragRef.current = {
+      pointerId: event.pointerId,
+      startY: event.clientY,
+      lastY: event.clientY,
+      lastTime: performance.now(),
+      velocity: 0
+    }
+    setHistoryDragging(true)
+  }
+
+  function handleHistoryPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const drag = historyDragRef.current
+    if (!drag || drag.pointerId !== event.pointerId) return
+    const now = performance.now()
+    const delta = Math.max(0, event.clientY - drag.startY)
+    const elapsed = now - drag.lastTime
+    if (elapsed > 0) {
+      drag.velocity = (event.clientY - drag.lastY) / elapsed
+      drag.lastY = event.clientY
+      drag.lastTime = now
+    }
+    setHistoryDragOffset(delta)
+  }
+
+  function handleHistoryPointerEnd(event: ReactPointerEvent<HTMLDivElement>) {
+    const drag = historyDragRef.current
+    if (!drag || drag.pointerId !== event.pointerId) return
+    historyDragRef.current = null
+    setHistoryDragging(false)
+    const offset = Math.max(0, event.clientY - drag.startY)
+    setHistoryDragOffset(0)
+    if (offset > 96 || drag.velocity > 0.6) {
+      setHistoryOpen(false)
+    }
+  }
+
+  function formatConversationTime(timestamp: number) {
+    try {
+      return new Intl.DateTimeFormat(locale, {
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit"
+      }).format(new Date(timestamp))
+    } catch {
+      return new Date(timestamp).toLocaleString()
+    }
+  }
+
+  const providerLabel = getProviderLabel(appSettings.llm.provider, t)
   const providerConfig = getProviderConfig(appSettings)
-  const configErrors = getProviderConfigErrors(appSettings)
-  const modelLabel = providerConfig.model || "Not configured"
+  const configErrors = getProviderConfigErrors(appSettings, t)
+  const modelLabel = providerConfig.model || t("common.notConfigured")
 
   return (
-    <div className="flex h-screen w-full flex-col bg-background">
-      <div className="flex items-center justify-between border-b px-4 py-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <Bot className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <h1 className="text-sm font-semibold">Sidepanel Agent</h1>
-            <p
-              className="max-w-[180px] truncate text-xs text-muted-foreground"
-              title={`${provider.label} · ${providerConfig.model || "Not configured"}`}>
-              {provider.label} · {modelLabel}
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() =>
-              chrome.tabs.create({ url: "chrome://extensions/shortcuts" })
-            }
-            className="h-8 w-8 text-muted-foreground hover:text-foreground"
-            title="Keyboard Shortcuts">
-            <Command className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => chrome.runtime.openOptionsPage()}
-            className="h-8 w-8 text-muted-foreground hover:text-foreground"
-            title="Settings">
-            <Settings className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={clearChat}
-            className="h-8 w-8 text-muted-foreground hover:text-destructive"
-            title="Clear Chat">
-            <RotateCw className="h-4 w-4" />
-          </Button>
-        </div>
-      </div>
-
-      {settingsLoadError && (
-        <div className="flex items-start gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-700 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300">
-          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          <span>Settings could not be loaded: {settingsLoadError}</span>
-        </div>
-      )}
-
-      <div
-        ref={scrollRef}
-        className="flex-1 overflow-y-auto overflow-x-hidden px-4 py-4">
-        {messages.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center text-center">
-            <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-secondary text-secondary-foreground">
-              <Bot className="h-7 w-7" />
-            </div>
-            <h2 className="mb-1 text-base font-semibold">Hi! How can I help?</h2>
-            <p className="max-w-[250px] text-xs text-muted-foreground">
-              Ask about the page you are reading, attach a document, or select
-              text to include as context.
-            </p>
-
-            {settingsLoaded && configErrors.length > 0 && (
-              <div className="mt-6 w-full max-w-[290px] space-y-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-left text-xs dark:border-amber-800 dark:bg-amber-950">
-                <div className="flex items-start gap-2 text-amber-700 dark:text-amber-300">
-                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  <span>
-                    {provider.label} is not fully configured:{" "}
-                    {configErrors.join(" ")}
-                  </span>
-                </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => chrome.runtime.openOptionsPage()}
-                  className="mt-1 w-full border-amber-300 text-amber-800 hover:bg-amber-100 dark:border-amber-700 dark:text-amber-200 dark:hover:bg-amber-900">
-                  <Settings className="h-3.5 w-3.5" />
-                  Open Settings
-                </Button>
-              </div>
-            )}
-          </div>
-        ) : (
-          messages.map((message, index) => (
-            <MessageBubble
-              key={message.id}
-              message={message}
-              isStreaming={
-                isLoading &&
-                index === messages.length - 1 &&
-                message.role === "assistant"
-              }
-              loadingStatus={
-                index === messages.length - 1 ? loadingStatus : null
-              }
+    <I18nProvider locale={locale}>
+      <div className="relative flex h-screen w-full flex-col bg-background">
+        <div className="flex items-center justify-between border-b px-4 py-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <img
+              src={appLogo}
+              alt=""
+              className="h-9 w-9 shrink-0 select-none"
+              draggable={false}
             />
-          ))
-        )}
-      </div>
-
-      <div className="border-t px-3 py-3">
-        <div className="relative">
-          <div className="mb-2">
-            <button
-              type="button"
-              onClick={readCurrentPage}
-              disabled={isLoading || isReadingPage}
-              className="flex items-center gap-1 rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
-              title="Read current page as context">
-              {isReadingPage ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Globe className="h-3.5 w-3.5" />
-              )}
-              Read Page
-            </button>
+            <div className="min-w-0">
+              <h1 className="text-sm font-semibold">Sidepanel Agent</h1>
+              <p
+                className="max-w-[180px] truncate text-xs text-muted-foreground"
+                title={providerLabel + " · " + modelLabel}>
+                {providerLabel} · {modelLabel}
+              </p>
+            </div>
           </div>
-
-          {pageContext && (
-            <div className="mb-2 flex w-full items-center gap-1.5 rounded-lg border border-primary/20 bg-primary/5 px-2.5 py-1.5 text-xs text-primary">
-              {pageContext.favicon ? (
-                <img
-                  src={pageContext.favicon}
-                  alt=""
-                  className="h-3.5 w-3.5 shrink-0 rounded-sm"
-                />
-              ) : (
-                <Globe className="h-3.5 w-3.5 shrink-0" />
-              )}
-              <span className="min-w-0 truncate" title={pageContext.title}>
-                {pageContext.title}
-              </span>
-              <button
-                type="button"
-                onClick={() => setPageContext(null)}
-                className="ml-auto shrink-0 rounded-full p-0.5 hover:bg-primary/10"
-                title="Remove page context">
-                <X className="h-3 w-3" />
-              </button>
-            </div>
-          )}
-          {uploadedDoc && (
-            <div className="mb-2 flex w-full items-center gap-1.5 rounded-lg border border-primary/20 bg-primary/5 px-2.5 py-1.5 text-xs text-primary">
-              <FileText className="h-3.5 w-3.5 shrink-0" />
-              <span className="min-w-0 truncate" title={uploadedDoc.name}>
-                {uploadedDoc.name}
-              </span>
-              <button
-                type="button"
-                onClick={() => setUploadedDoc(null)}
-                className="ml-auto shrink-0 rounded-full p-0.5 hover:bg-primary/10"
-                title="Remove uploaded document">
-                <X className="h-3 w-3" />
-              </button>
-            </div>
-          )}
-          {selectedTextContext && (
-            <div className="mb-2 flex w-full items-center gap-1.5 rounded-lg border border-primary/20 bg-primary/5 px-2.5 py-1.5 text-xs text-primary">
-              <TextCursor className="h-3.5 w-3.5 shrink-0" />
-              <span
-                className="min-w-0 truncate"
-                title={selectedTextContext.content}>
-                {selectedTextContext.content}
-              </span>
-              <button
-                type="button"
-                onClick={() => setSelectedTextContext(null)}
-                className="ml-auto shrink-0 rounded-full p-0.5 hover:bg-primary/10"
-                title="Remove selected text context">
-                <X className="h-3 w-3" />
-              </button>
-            </div>
-          )}
-
-          {mcpWarning && (
-            <div className="mb-2 flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-700 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300">
-              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <span className="min-w-0 flex-1">{mcpWarning}</span>
-              <button
-                type="button"
-                onClick={() => setMcpWarning(null)}
-                className="shrink-0 rounded-full p-0.5 hover:bg-amber-100 dark:hover:bg-amber-900"
-                title="Dismiss MCP warning">
-                <X className="h-3 w-3" />
-              </button>
-            </div>
-          )}
-
-          <textarea
-            ref={inputRef}
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder="Type a message..."
-            disabled={isLoading || !settingsLoaded}
-            rows={3}
-            className="h-[120px] w-full resize-none rounded-xl border border-input bg-background px-3 py-2.5 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
-          />
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept={SUPPORTED_UPLOAD_DOC_ACCEPT}
-            onChange={handleDocUpload}
-            className="hidden"
-          />
-          <div className="mt-2 flex items-center justify-between rounded-xl border border-input/60 bg-muted/30 px-2.5 py-2">
-            <div className="flex items-center gap-1.5">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={isLoading || isReadingDoc}
-                className="h-7 w-7 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
-                title="Upload document context">
-                {isReadingDoc ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Paperclip className="h-4 w-4" />
-                )}
-              </Button>
-            </div>
+          <div className="flex items-center gap-1">
             <Button
               variant="ghost"
               size="icon"
-              onClick={sendMessage}
-              disabled={!input.trim() || isLoading || !settingsLoaded}
-              className="h-7 w-7 rounded-lg text-primary hover:bg-primary/10 disabled:text-muted-foreground disabled:opacity-40">
-              {isLoading ? (
-                <Loader2 className="h-5 w-5 animate-spin" />
-              ) : (
-                <Send className="h-5 w-5" />
-              )}
+              onClick={() => setHistoryOpen((current) => !current)}
+              className="h-8 w-8 text-muted-foreground hover:text-foreground"
+              title={t("sidepanel.conversationsTitle")}
+              aria-label={t("sidepanel.conversationsTitle")}>
+              <History className="h-4 w-4" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() =>
+                chrome.tabs.create({ url: "chrome://extensions/shortcuts" })
+              }
+              className="h-8 w-8 text-muted-foreground hover:text-foreground"
+              title={t("sidepanel.keyboardShortcutsTitle")}>
+              <Command className="h-4 w-4" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => chrome.runtime.openOptionsPage()}
+              className="h-8 w-8 text-muted-foreground hover:text-foreground"
+              title={t("sidepanel.settingsTitle")}>
+              <Settings className="h-4 w-4" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={clearChat}
+              className="h-8 w-8 text-muted-foreground hover:text-destructive"
+              title={t("sidepanel.newChatTitle")}
+              aria-label={t("sidepanel.newChatTitle")}>
+              <Plus className="h-4 w-4" />
             </Button>
           </div>
         </div>
+
+        <div
+          className={
+            "absolute inset-0 z-30 bg-black/30 transition-opacity duration-200 " +
+            (historyOpen ? "opacity-100" : "pointer-events-none opacity-0")
+          }
+          onClick={() => setHistoryOpen(false)}
+          aria-hidden={!historyOpen}
+        />
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t("sidepanel.conversationsTitle")}
+          aria-hidden={!historyOpen}
+          className={
+            "absolute inset-x-0 bottom-0 z-40 flex h-[80%] flex-col overflow-hidden rounded-t-2xl border-t bg-background shadow-2xl transition-transform duration-200 ease-out " +
+            (historyOpen ? "" : "pointer-events-none")
+          }
+          style={{
+            transform: historyOpen
+              ? "translateY(" + historyDragOffset + "px)"
+              : "translateY(100%)",
+            transition: historyDragging ? "none" : undefined
+          }}>
+          <div
+            className="flex cursor-grab touch-none select-none flex-col items-center gap-1.5 border-b px-3 pb-2.5 pt-2 active:cursor-grabbing"
+            onPointerDown={handleHistoryPointerDown}
+            onPointerMove={handleHistoryPointerMove}
+            onPointerUp={handleHistoryPointerEnd}
+            onPointerCancel={handleHistoryPointerEnd}>
+            <span className="h-1.5 w-10 rounded-full bg-muted-foreground/30" />
+            <div className="flex w-full items-center justify-between">
+              <span className="pl-1 text-sm font-semibold">
+                {t("sidepanel.conversationsTitle")}
+              </span>
+              <button
+                type="button"
+                onClick={() => setHistoryOpen(false)}
+                tabIndex={historyOpen ? 0 : -1}
+                className="rounded-full p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                title={t("common.close")}>
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          {conversations.length === 0 ? (
+            <div className="flex flex-1 flex-col items-center justify-center px-4 text-center text-xs text-muted-foreground">
+              {t("sidepanel.noConversations")}
+            </div>
+          ) : (
+            <ul className="flex-1 space-y-1 overflow-y-auto p-2">
+              {conversations.map((conversation) => {
+                const active = conversation.id === activeConversationId
+                return (
+                  <li
+                    key={conversation.id}
+                    className={
+                      "group flex items-center gap-1 rounded-lg transition-colors hover:bg-muted " +
+                      (active ? "bg-muted/70" : "")
+                    }>
+                    <button
+                      type="button"
+                      onClick={() => openConversation(conversation.id)}
+                      tabIndex={historyOpen ? 0 : -1}
+                      className="flex min-w-0 flex-1 flex-col gap-0.5 px-3 py-2.5 text-start">
+                      <span className="truncate text-sm">
+                        {conversation.title}
+                      </span>
+                      <span className="text-[11px] text-muted-foreground">
+                        {formatConversationTime(conversation.updatedAt)}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteConversation(conversation.id)}
+                      tabIndex={historyOpen ? 0 : -1}
+                      className="me-1.5 shrink-0 rounded-full p-1.5 text-muted-foreground opacity-0 transition-opacity hover:bg-background hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100"
+                      title={t("common.delete")}
+                      aria-label={t("common.delete")}>
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </div>
+
+        {settingsLoadError && (
+          <div className="flex items-start gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-700 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300">
+            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span>
+              {t("sidepanel.settingsLoadError", { error: settingsLoadError })}
+            </span>
+          </div>
+        )}
+
+        <div
+          ref={scrollRef}
+          className="flex-1 overflow-y-auto overflow-x-hidden px-4 py-4">
+          {messages.length === 0 ? (
+            <div className="flex h-full flex-col items-center justify-center text-center">
+              <img
+                src={appLogo}
+                alt=""
+                className="mb-4 h-16 w-16 select-none"
+                draggable={false}
+              />
+              <h2 className="mb-1 text-base font-semibold">
+                {t("sidepanel.heroTitle")}
+              </h2>
+              <p className="max-w-[250px] text-xs text-muted-foreground">
+                {t("sidepanel.heroDescription")}
+              </p>
+
+              {settingsLoaded && configErrors.length > 0 && (
+                <div className="mt-6 w-full max-w-[290px] space-y-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-start text-xs dark:border-amber-800 dark:bg-amber-950">
+                  <div className="flex items-start gap-2 text-amber-700 dark:text-amber-300">
+                    <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      {t("sidepanel.providerNotConfigured", {
+                        provider: providerLabel,
+                        errors: configErrors.join(" ")
+                      })}
+                    </span>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => openSettingsTab("llm")}
+                    className="mt-1 w-full border-amber-300 text-amber-800 hover:bg-amber-100 dark:border-amber-700 dark:text-amber-200 dark:hover:bg-amber-900">
+                    <Settings className="h-3.5 w-3.5" />
+                    {t("common.openSettings")}
+                  </Button>
+                </div>
+              )}
+            </div>
+          ) : (
+            messages.map((message, index) => (
+              <MessageBubble
+                key={message.id}
+                message={message}
+                isStreaming={
+                  isLoading &&
+                  index === messages.length - 1 &&
+                  message.role === "assistant"
+                }
+                loadingStatus={
+                  index === messages.length - 1 ? loadingStatus : null
+                }
+              />
+            ))
+          )}
+        </div>
+
+        <div className="border-t px-3 py-3">
+          <div className="relative">
+            {!pageContext && (
+              <div className="mb-2">
+                <button
+                  type="button"
+                  onClick={handleReadPage}
+                  disabled={isLoading || isReadingPage}
+                  className="flex items-center gap-1 rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                  title={t("sidepanel.readCurrentPageTitle")}>
+                  {isReadingPage ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Globe className="h-3.5 w-3.5" />
+                  )}
+                  {t("sidepanel.readPage")}
+                </button>
+              </div>
+            )}
+
+            {pageContext && (
+              <div className="mb-2 flex w-full items-center gap-1.5 rounded-lg border border-primary/20 bg-primary/5 px-2.5 py-1.5 text-xs text-primary">
+                {pageContext.favicon ? (
+                  <img
+                    src={pageContext.favicon}
+                    alt=""
+                    className="h-3.5 w-3.5 shrink-0 rounded-sm"
+                  />
+                ) : (
+                  <Globe className="h-3.5 w-3.5 shrink-0" />
+                )}
+                <span className="min-w-0 truncate" title={pageContext.title}>
+                  {pageContext.title}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleRemovePageContext}
+                  className="ms-auto shrink-0 rounded-full p-0.5 hover:bg-primary/10"
+                  title={t("sidepanel.removePageContextTitle")}>
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            )}
+            {uploadedAttachment && (
+              <div className="mb-2 flex w-full items-center gap-1.5 rounded-lg border border-primary/20 bg-primary/5 px-2.5 py-1.5 text-xs text-primary">
+                <AttachmentIcon
+                  kind={uploadedAttachment.kind}
+                  className="h-3.5 w-3.5 shrink-0"
+                />
+                <span
+                  className="min-w-0 truncate"
+                  title={uploadedAttachment.name}>
+                  {uploadedAttachment.name}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setUploadedAttachment(null)}
+                  className="ms-auto shrink-0 rounded-full p-0.5 hover:bg-primary/10"
+                  title={t("sidepanel.removeAttachmentTitle")}>
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            )}
+            {selectedTextContext && (
+              <div className="mb-2 flex w-full items-center gap-1.5 rounded-lg border border-primary/20 bg-primary/5 px-2.5 py-1.5 text-xs text-primary">
+                <TextCursor className="h-3.5 w-3.5 shrink-0" />
+                <span
+                  className="min-w-0 truncate"
+                  title={selectedTextContext.content}>
+                  {selectedTextContext.content}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedTextContext(null)}
+                  className="ms-auto shrink-0 rounded-full p-0.5 hover:bg-primary/10"
+                  title={t("sidepanel.removeSelectedTextTitle")}>
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            )}
+
+            {mcpWarning && (
+              <div className="mb-2 flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-700 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span className="min-w-0 flex-1">{mcpWarning}</span>
+                <button
+                  type="button"
+                  onClick={() => setMcpWarning(null)}
+                  className="shrink-0 rounded-full p-0.5 hover:bg-amber-100 dark:hover:bg-amber-900"
+                  title={t("sidepanel.dismissMcpWarningTitle")}>
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            )}
+
+            {queuedMessages.length > 0 && (
+              <div className="mb-2 space-y-1 rounded-lg border border-primary/20 bg-primary/5 px-2.5 py-1.5 text-xs text-primary">
+                <div className="font-medium">
+                  {t("sidepanel.queuedHeading", {
+                    count: queuedMessages.length
+                  })}
+                </div>
+                {queuedMessages.map((queued) => (
+                  <div key={queued.id} className="flex items-center gap-1.5">
+                    <span
+                      className="min-w-0 flex-1 truncate"
+                      title={queued.content}>
+                      {queued.content}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => removeQueuedMessage(queued.id)}
+                      className="shrink-0 rounded-full p-0.5 hover:bg-primary/10"
+                      title={t("sidepanel.removeQueuedTitle")}>
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <textarea
+              ref={inputRef}
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              onKeyDown={handleKeyDown}
+              onPaste={handlePaste}
+              placeholder={t("sidepanel.typeMessagePlaceholder")}
+              disabled={!settingsLoaded}
+              rows={3}
+              className="h-[120px] w-full resize-none rounded-xl border border-input bg-background px-3 py-2.5 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+            />
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept={SUPPORTED_UPLOAD_ACCEPT}
+              onChange={handleAttachmentUpload}
+              className="hidden"
+            />
+            <div className="mt-2 flex items-center justify-between rounded-xl border border-input/60 bg-muted/30 px-2.5 py-2">
+              <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={isReadingAttachment}
+                  className="h-7 w-7 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+                  title={t("sidepanel.uploadAttachmentTitle")}>
+                  {isReadingAttachment ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Paperclip className="h-4 w-4" />
+                  )}
+                </Button>
+              </div>
+              <div className="flex items-center gap-0.5">
+                {isLoading && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={stopMessage}
+                    title={t("sidepanel.stopGenerating")}
+                    aria-label={t("sidepanel.stopGenerating")}
+                    className="h-7 w-7 rounded-lg text-foreground hover:bg-muted">
+                    <Square className="h-3.5 w-3.5 fill-current" />
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={sendMessage}
+                  disabled={!input.trim() || !settingsLoaded}
+                  className="h-7 w-7 rounded-lg text-primary hover:bg-primary/10 disabled:text-muted-foreground disabled:opacity-40">
+                  <Send className="h-5 w-5" />
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
-    </div>
+    </I18nProvider>
   )
 }
 

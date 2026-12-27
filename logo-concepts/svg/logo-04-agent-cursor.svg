@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="logo-title">
+  <title id="logo-title">Agent Cursor</title>
+  <rect x="16" y="16" width="224" height="224" rx="48" fill="#0F172A"/>
+  <path d="M168 72C171 90 182 101 200 104C182 107 171 118 168 136C165 118 154 107 136 104C154 101 165 90 168 72Z" fill="#FFFFFF"/>
+  <path d="M62 98V168L85 148L103 178L118 171L91 141H130Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="12" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="logo-title">
+  <title id="logo-title">Chat Dock</title>
+  <rect x="16" y="16" width="224" height="224" rx="48" fill="#0F172A"/>
+  <g transform="translate(-1 0)">
+    <path d="M76 73H132A28 28 0 0 1 160 101V131A28 28 0 0 1 132 159H108C102 168 90 179 76 183C82 175 85 167 86 159H76A28 28 0 0 1 48 131V101A28 28 0 0 1 76 73Z" fill="#FFFFFF"/>
+    <rect x="174" y="75" width="36" height="104" rx="18" fill="#FFFFFF"/>
+    <circle cx="80" cy="116" r="8" fill="#0F172A"/>
+    <circle cx="104" cy="116" r="8" fill="#0F172A"/>
+    <circle cx="128" cy="116" r="8" fill="#0F172A"/>
+  </g>
+</svg>

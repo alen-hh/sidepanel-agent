@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="logo-title">
+  <title id="logo-title">Dock Spark</title>
+  <rect x="16" y="16" width="224" height="224" rx="48" fill="#0F172A"/>
+  <rect x="52" y="76" width="28" height="104" rx="14" fill="#FFFFFF"/>
+  <path d="M154 76C158 104 178 124 206 128C178 132 158 152 154 180C150 152 130 132 102 128C130 124 150 104 154 76Z" fill="#FFFFFF"/>
+</svg>

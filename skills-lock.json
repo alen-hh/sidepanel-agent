@@ -1,20 +1,27 @@
 {
-  "version": 1,
   "skills": {
     "chrome-extension-development": {
+      "computedHash": "",
       "source": "mindrally/skills",
-      "sourceType": "github",
-      "computedHash": "879436797b8c35a063dc89a04b4182975114c5baf9dbf692455b7ed164420f9e"
+      "sourceType": "github"
+    },
+    "plasmo": {
+      "commit": "07fdff982a25a7714c0fbb6ee84cc7b9f89116b4",
+      "computedHash": "fd792c2974d553a3a9d8589c3a641f4357bbc23a8a11d7ce73026f1eb761bd1e",
+      "skillPath": "plasmo/SKILL.md",
+      "source": "alen-hh/agent-skills",
+      "sourceType": "github"
     },
     "plasmo-extension-architect": {
+      "computedHash": "",
       "source": "shipshitdev/library",
-      "sourceType": "github",
-      "computedHash": "2c9b9e1aea93393c5eac17a27194ab2bece0990bba206e765f571dc5a744b5ce"
+      "sourceType": "github"
     },
     "shadcn": {
+      "computedHash": "",
       "source": "shadcn/ui",
-      "sourceType": "github",
-      "computedHash": "1d61d915437a447176ad9f1d7141f22b163265e64f9fac50267264674068099f"
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

@@ -1,6 +1,10 @@
 import {
+  isLanguagePreference,
+  type LanguagePreference
+} from "@/lib/i18n"
+import {
+  DEFAULT_OPENROUTER_MODEL,
   isProviderId,
-  LEGACY_DEFAULT_OPENROUTER_MODEL,
   type ProviderConfig,
   type ProviderId
 } from "@/lib/llm/providers"
@@ -10,9 +14,19 @@ import {
 } from "@/lib/mcp/servers"
 import type { McpSettings } from "@/lib/mcp/types"
 
+export const GENERAL_SETTINGS_KEY = "generalSettings"
 export const LLM_SETTINGS_KEY = "llmSettings"
 export const MCP_SETTINGS_KEY = "mcpSettings"
 export const LEGACY_API_KEYS_KEY = "apiKeys"
+
+export type FollowUpBehavior = "queue" | "interrupt"
+
+export interface GeneralSettings {
+  version: 1
+  autoReadPageContext: boolean
+  language: LanguagePreference
+  followUpBehavior: FollowUpBehavior
+}
 
 export interface LlmSettings {
   version: 2
@@ -21,6 +35,7 @@ export interface LlmSettings {
 }
 
 export interface AppSettings {
+  general: GeneralSettings
   llm: LlmSettings
   mcp: McpSettings
 }
@@ -74,8 +89,40 @@ function cleanString(value: unknown) {
   return typeof value === "string" ? value.trim() : ""
 }
 
+export function createDefaultGeneralSettings(): GeneralSettings {
+  return {
+    version: 1,
+    autoReadPageContext: true,
+    language: "auto",
+    followUpBehavior: "queue"
+  }
+}
+
+export function normalizeGeneralSettings(value: unknown): GeneralSettings {
+  if (!value || typeof value !== "object") {
+    return createDefaultGeneralSettings()
+  }
+
+  const raw = value as Record<string, unknown>
+  const language = raw.language
+  return {
+    version: 1,
+    autoReadPageContext:
+      typeof raw.autoReadPageContext === "boolean"
+        ? raw.autoReadPageContext
+        : true,
+    language:
+      language === "auto" || isLanguagePreference(language) ? language : "auto",
+    followUpBehavior:
+      raw.followUpBehavior === "interrupt" ? "interrupt" : "queue"
+  }
+}
+
 function normalizeProviderConfig(value: unknown): ProviderConfig {
-  const raw = value && typeof value === "object" ? (value as Record<string, unknown>) : {}
+  const raw =
+    value && typeof value === "object"
+      ? (value as Record<string, unknown>)
+      : {}
   return {
     apiKey: cleanString(raw.apiKey),
     model: cleanString(raw.model),
@@ -92,7 +139,7 @@ function normalizeProviderConfig(value: unknown): ProviderConfig {
 export function createDefaultLlmSettings(): LlmSettings {
   return {
     version: 2,
-    provider: "openai",
+    provider: "openrouter",
     providers: {}
   }
 }
@@ -140,7 +187,7 @@ export function normalizeLlmSettings(value: unknown): LlmSettings {
 
   return {
     version: 2,
-    provider: isProviderId(raw.provider) ? raw.provider : "openai",
+    provider: isProviderId(raw.provider) ? raw.provider : "openrouter",
     providers
   }
 }
@@ -162,22 +209,31 @@ function createMigratedLlmSettings(legacy: LegacyApiKeys): LlmSettings {
   settings.provider = "openrouter"
   settings.providers.openrouter = {
     apiKey: legacy.openrouterKey || "",
-    model: legacy.openrouterModel || LEGACY_DEFAULT_OPENROUTER_MODEL
+    model: legacy.openrouterModel || DEFAULT_OPENROUTER_MODEL
   }
   return settings
 }
 
 export async function loadAppSettings(): Promise<AppSettings> {
   const stored = await storageGet([
+    GENERAL_SETTINGS_KEY,
     LLM_SETTINGS_KEY,
     MCP_SETTINGS_KEY,
     LEGACY_API_KEYS_KEY
   ])
   const legacy = parseLegacyApiKeys(stored[LEGACY_API_KEYS_KEY])
 
+  let general: GeneralSettings
   let llm: LlmSettings
   let mcp: McpSettings
   const writes: Record<string, unknown> = {}
+
+  if (stored[GENERAL_SETTINGS_KEY]) {
+    general = normalizeGeneralSettings(stored[GENERAL_SETTINGS_KEY])
+  } else {
+    general = createDefaultGeneralSettings()
+    writes[GENERAL_SETTINGS_KEY] = general
+  }
 
   if (stored[LLM_SETTINGS_KEY]) {
     llm = normalizeLlmSettings(stored[LLM_SETTINGS_KEY])
@@ -201,7 +257,15 @@ export async function loadAppSettings(): Promise<AppSettings> {
     await storageRemove(LEGACY_API_KEYS_KEY)
   }
 
-  return { llm, mcp }
+  return { general, llm, mcp }
+}
+
+export async function saveGeneralSettings(
+  settings: GeneralSettings
+): Promise<GeneralSettings> {
+  const normalized = normalizeGeneralSettings(settings)
+  await storageSet({ [GENERAL_SETTINGS_KEY]: normalized })
+  return normalized
 }
 
 export async function saveLlmSettings(
@@ -226,11 +290,22 @@ export function subscribeSettings(listener: (settings: AppSettings) => void) {
     area: string
   ) => {
     if (area !== "sync") return
-    if (!changes[LLM_SETTINGS_KEY] && !changes[MCP_SETTINGS_KEY]) return
+    if (
+      !changes[GENERAL_SETTINGS_KEY] &&
+      !changes[LLM_SETTINGS_KEY] &&
+      !changes[MCP_SETTINGS_KEY]
+    ) {
+      return
+    }
 
-    storageGet([LLM_SETTINGS_KEY, MCP_SETTINGS_KEY])
+    storageGet([
+      GENERAL_SETTINGS_KEY,
+      LLM_SETTINGS_KEY,
+      MCP_SETTINGS_KEY
+    ])
       .then((stored) => {
         listener({
+          general: normalizeGeneralSettings(stored[GENERAL_SETTINGS_KEY]),
           llm: normalizeLlmSettings(stored[LLM_SETTINGS_KEY]),
           mcp: normalizeMcpSettings(stored[MCP_SETTINGS_KEY])
         })

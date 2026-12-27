@@ -1,8 +1,75 @@
-import { useEffect, useRef, useState } from "react"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Switch } from "@/components/ui/switch"
+import {
+  LOCALE_META,
+  LOCALE_OPTIONS,
+  resolveLocale,
+  type LanguagePreference,
+  type Translator
+} from "@/lib/i18n"
+import { I18nProvider, useI18n, useTranslator } from "@/lib/i18n/react"
+import {
+  getProviderLabel,
+  normalizeAzureEndpoint,
+  normalizeCustomBaseUrl,
+  PROVIDER_LIST,
+  PROVIDERS,
+  validateProviderConfig,
+  type ProviderConfig,
+  type ProviderId
+} from "@/lib/llm/providers"
+import { getBuiltinProvider } from "@/lib/mcp/builtin/registry"
+import { McpManager } from "@/lib/mcp/manager"
+import {
+  createMcpServerId,
+  describeMcpError,
+  EXA_API_KEY_URL,
+  EXA_DOCS_URL,
+  getMcpServerName,
+  getMcpServerUrl,
+  isBuiltinMcpConfig,
+  normalizeMcpServerConfig,
+  TAVILY_API_KEY_URL,
+  TAVILY_DOCS_URL,
+  validateMcpServerConfig
+} from "@/lib/mcp/servers"
+import type {
+  BuiltinMcpConfig,
+  KeyValueEntry,
+  McpServerConfig,
+  McpSettings,
+  McpTool,
+  RemoteMcpConfig
+} from "@/lib/mcp/types"
+import {
+  createDefaultGeneralSettings,
+  loadAppSettings,
+  saveGeneralSettings,
+  saveLlmSettings,
+  saveMcpSettings,
+  type FollowUpBehavior,
+  type GeneralSettings
+} from "@/lib/settings"
+import anthropicLogo from "data-base64:~assets/logos/llm-providers/anthropic.png"
+import azureLogo from "data-base64:~assets/logos/llm-providers/azure.png"
+import bedrockLogo from "data-base64:~assets/logos/llm-providers/bedrock.png"
+import deepseekLogo from "data-base64:~assets/logos/llm-providers/deepseek.png"
+import geminiLogo from "data-base64:~assets/logos/llm-providers/gemini.png"
+import modellixLogo from "data-base64:~assets/logos/llm-providers/modellix.png"
+import openaiLogo from "data-base64:~assets/logos/llm-providers/openai.png"
+import openrouterLogo from "data-base64:~assets/logos/llm-providers/openrouter.png"
+import xaiLogo from "data-base64:~assets/logos/llm-providers/xai.png"
+import deepseekMcpLogo from "data-base64:~assets/logos/mcp-servers/deepseek.png"
+import exaLogo from "data-base64:~assets/logos/mcp-servers/exa.png"
+import tavilyLogo from "data-base64:~assets/logos/mcp-servers/tavily.png"
 import {
   AlertCircle,
   Bot,
+  Check,
   CheckCircle,
+  ChevronDown,
   Eye,
   EyeOff,
   Github,
@@ -12,81 +79,103 @@ import {
   Server,
   Settings,
   Trash2,
-  Wrench
+  Wrench,
+  X
 } from "lucide-react"
-
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Switch } from "@/components/ui/switch"
 import {
-  normalizeAzureEndpoint,
-  normalizeCustomBaseUrl,
-  PROVIDER_LIST,
-  PROVIDERS,
-  validateProviderConfig,
-  type ProviderConfig,
-  type ProviderId
-} from "@/lib/llm/providers"
-import { McpManager } from "@/lib/mcp/manager"
-import {
-  createMcpServerId,
-  describeMcpError,
-  getMcpServerName,
-  TAVILY_API_KEY_URL,
-  TAVILY_DOCS_URL,
-  TAVILY_MCP_URL,
-  validateMcpServerConfig
-} from "@/lib/mcp/servers"
-import type {
-  KeyValueEntry,
-  McpServerConfig,
-  McpSettings,
-  McpTool,
-  RemoteMcpConfig,
-  SupportedMcpVersion
-} from "@/lib/mcp/types"
-import {
-  loadAppSettings,
-  saveLlmSettings,
-  saveMcpSettings
-} from "@/lib/settings"
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode
+} from "react"
 
 import "globals.css"
 
 type ProviderDrafts = Partial<Record<ProviderId, ProviderConfig>>
+type SettingsTab = "general" | "llm" | "mcp"
+const SETTINGS_TABS: SettingsTab[] = ["general", "llm", "mcp"]
+
+function getSettingsTabFromLocation(): SettingsTab | null {
+  const fromHash = window.location.hash.replace(/^#/, "")
+  if (SETTINGS_TABS.includes(fromHash as SettingsTab)) {
+    return fromHash as SettingsTab
+  }
+  const fromQuery = new URLSearchParams(window.location.search).get("tab")
+  if (fromQuery && SETTINGS_TABS.includes(fromQuery as SettingsTab)) {
+    return fromQuery as SettingsTab
+  }
+  return null
+}
+type LogoSize = "sm" | "md" | "lg"
 
 interface ConnectionState {
   loading: boolean
   error?: string
-  protocolVersion?: SupportedMcpVersion
   tools?: McpTool[]
   connectedAt?: number
 }
 
-function emptyProviderConfig(): ProviderConfig {
-  return { apiKey: "", model: "" }
+interface EditorVerification {
+  serverId: string
+  tools: McpTool[]
+  connectedAt: number
+}
+
+const LOGO_SIZE_CLASSES: Record<LogoSize, string> = {
+  sm: "h-5 w-5 rounded-md p-0.5",
+  md: "h-8 w-8 rounded-lg p-1",
+  lg: "h-10 w-10 rounded-xl p-1.5"
+}
+
+const LOGO_ICON_CLASSES: Record<LogoSize, string> = {
+  sm: "h-3 w-3",
+  md: "h-4 w-4",
+  lg: "h-5 w-5"
+}
+
+const PROVIDER_LOGOS: Partial<Record<ProviderId, string>> = {
+  anthropic: anthropicLogo,
+  azure: azureLogo,
+  bedrock: bedrockLogo,
+  deepseek: deepseekLogo,
+  gemini: geminiLogo,
+  modellix: modellixLogo,
+  openai: openaiLogo,
+  openrouter: openrouterLogo,
+  xai: xaiLogo
+}
+
+const MCP_LOGOS: Record<string, string> = {
+  "deepseek-tools": deepseekMcpLogo,
+  exa: exaLogo,
+  tavily: tavilyLogo
+}
+
+function emptyProviderConfig(id: ProviderId): ProviderConfig {
+  return { apiKey: "", model: PROVIDERS[id]?.defaultModel || "" }
 }
 
 function getDraft(drafts: ProviderDrafts, id: ProviderId): ProviderConfig {
-  return drafts[id] || emptyProviderConfig()
+  return drafts[id] || emptyProviderConfig(id)
 }
 
 function normalizeProviderForSave(
   id: ProviderId,
-  config: ProviderConfig
+  config: ProviderConfig,
+  t: Translator
 ): ProviderConfig {
   const base: ProviderConfig = {
     apiKey: config.apiKey.trim(),
     model: config.model.trim()
   }
   if (id === "custom") {
-    return { ...base, baseUrl: normalizeCustomBaseUrl(config.baseUrl || "") }
+    return { ...base, baseUrl: normalizeCustomBaseUrl(config.baseUrl || "", t) }
   }
   if (id === "azure") {
     return {
       ...base,
-      endpoint: normalizeAzureEndpoint(config.endpoint || "")
+      endpoint: normalizeAzureEndpoint(config.endpoint || "", t)
     }
   }
   if (id === "bedrock") {
@@ -97,6 +186,354 @@ function normalizeProviderForSave(
 
 function displayUrl(url: string) {
   return url.replace(/^https?:\/\//, "")
+}
+
+function setServerEnabled(
+  server: McpServerConfig,
+  enabled: boolean
+): McpServerConfig {
+  if (server.kind === "builtin-tavily") return { ...server, enabled }
+  if (server.kind === "builtin-exa") return { ...server, enabled }
+  return { ...server, enabled }
+}
+
+function cloneServerConfig(config: McpServerConfig): McpServerConfig {
+  if (config.kind === "remote") {
+    return {
+      ...config,
+      headers: config.headers.map((entry) => ({ ...entry })),
+      query: config.query.map((entry) => ({ ...entry }))
+    }
+  }
+  return { ...config }
+}
+
+function LogoTile({
+  src,
+  size = "md",
+  fallback
+}: {
+  src?: string
+  size?: LogoSize
+  fallback: ReactNode
+}) {
+  return (
+    <span
+      className={
+        "flex shrink-0 items-center justify-center overflow-hidden border bg-white " +
+        LOGO_SIZE_CLASSES[size]
+      }>
+      {src ? (
+        <img src={src} alt="" className="h-full w-full object-contain" />
+      ) : (
+        fallback
+      )}
+    </span>
+  )
+}
+
+function ProviderLogo({
+  providerId,
+  size = "sm"
+}: {
+  providerId: ProviderId
+  size?: LogoSize
+}) {
+  return (
+    <LogoTile
+      src={PROVIDER_LOGOS[providerId]}
+      size={size}
+      fallback={
+        <Bot className={LOGO_ICON_CLASSES[size] + " text-muted-foreground"} />
+      }
+    />
+  )
+}
+
+function McpLogo({
+  server,
+  size = "md"
+}: {
+  server: McpServerConfig
+  size?: LogoSize
+}) {
+  const src = server.kind === "remote" ? undefined : MCP_LOGOS[server.id]
+  return (
+    <LogoTile
+      src={src}
+      size={size}
+      fallback={
+        <Server
+          className={LOGO_ICON_CLASSES[size] + " text-muted-foreground"}
+        />
+      }
+    />
+  )
+}
+
+function RecommendedBadge() {
+  const { t } = useI18n()
+  return (
+    <span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium leading-none text-primary">
+      {t("llm.recommended")}
+    </span>
+  )
+}
+
+function DiscountBadge() {
+  const { t } = useI18n()
+  return (
+    <span className="shrink-0 rounded-full bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium leading-none text-emerald-700 dark:text-emerald-400">
+      {t("llm.discount")}
+    </span>
+  )
+}
+
+function ProviderSelect({
+  value,
+  onChange
+}: {
+  value: ProviderId
+  onChange: (providerId: ProviderId) => void
+}) {
+  const { t } = useI18n()
+  const [open, setOpen] = useState(false)
+  const [highlightedIndex, setHighlightedIndex] = useState(0)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const handlePointerDown = (event: MouseEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
+    }
+    document.addEventListener("mousedown", handlePointerDown)
+    return () => document.removeEventListener("mousedown", handlePointerDown)
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return
+    const index = PROVIDER_LIST.findIndex((item) => item.id === value)
+    setHighlightedIndex(index >= 0 ? index : 0)
+  }, [open, value])
+
+  const chooseProvider = (providerId: ProviderId) => {
+    onChange(providerId)
+    setOpen(false)
+    buttonRef.current?.focus()
+  }
+
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!open) {
+      if (
+        event.key === "ArrowDown" ||
+        event.key === "ArrowUp" ||
+        event.key === "Enter" ||
+        event.key === " "
+      ) {
+        event.preventDefault()
+        setOpen(true)
+      }
+      return
+    }
+
+    if (event.key === "Escape") {
+      event.preventDefault()
+      setOpen(false)
+      buttonRef.current?.focus()
+      return
+    }
+    if (event.key === "ArrowDown") {
+      event.preventDefault()
+      setHighlightedIndex((current) => (current + 1) % PROVIDER_LIST.length)
+      return
+    }
+    if (event.key === "ArrowUp") {
+      event.preventDefault()
+      setHighlightedIndex(
+        (current) => (current - 1 + PROVIDER_LIST.length) % PROVIDER_LIST.length
+      )
+      return
+    }
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault()
+      const item = PROVIDER_LIST[highlightedIndex]
+      if (item) chooseProvider(item.id)
+    }
+  }
+
+  const activeOptionId = open
+    ? "provider-option-" + PROVIDER_LIST[highlightedIndex]?.id
+    : undefined
+
+  return (
+    <div ref={rootRef} className="relative" onKeyDown={handleKeyDown}>
+      <button
+        ref={buttonRef}
+        id="llm-provider"
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls="llm-provider-listbox"
+        aria-activedescendant={activeOptionId}
+        onClick={() => setOpen((current) => !current)}
+        className="flex h-10 w-full items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
+        <ProviderLogo providerId={value} size="sm" />
+        <span className="truncate">{getProviderLabel(value, t)}</span>
+        {PROVIDERS[value].recommended && <RecommendedBadge />}
+        {PROVIDERS[value].discount && <DiscountBadge />}
+        <ChevronDown
+          className={
+            "ms-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform " +
+            (open ? "rotate-180" : "")
+          }
+        />
+      </button>
+
+      {open && (
+        <ul
+          id="llm-provider-listbox"
+          role="listbox"
+          aria-label={t("llm.providerAriaLabel")}
+          className="absolute z-30 mt-1 max-h-80 w-full overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-lg">
+          {PROVIDER_LIST.map((item, index) => {
+            const isSelected = item.id === value
+            const isHighlighted = index === highlightedIndex
+            return (
+              <li
+                key={item.id}
+                id={"provider-option-" + item.id}
+                role="option"
+                aria-selected={isSelected}
+                onMouseEnter={() => setHighlightedIndex(index)}
+                onClick={() => chooseProvider(item.id)}
+                className={
+                  "flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm " +
+                  (isHighlighted ? "bg-muted" : "")
+                }>
+                <ProviderLogo providerId={item.id} size="sm" />
+                <span className="min-w-0 flex-1 truncate">
+                  {getProviderLabel(item.id, t)}
+                </span>
+                {item.recommended && <RecommendedBadge />}
+                {item.discount && <DiscountBadge />}
+                {isSelected && (
+                  <Check className="h-4 w-4 shrink-0 text-primary" />
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+interface FormFieldLink {
+  href: string
+  label: string
+}
+
+interface BuiltinKeyFormDescriptor {
+  id: string
+  label: string
+  optional: boolean
+  description: string
+  links: FormFieldLink[]
+  placeholder: string
+}
+
+function builtinNeedsApiKey(builtin: BuiltinMcpConfig) {
+  if (builtin.kind === "builtin-tavily") return true
+  if (builtin.kind === "builtin-local") {
+    return Boolean(getBuiltinProvider(builtin.providerId)?.requiresApiKey)
+  }
+  return false
+}
+
+function describeBuiltinKeyForm(
+  builtin: BuiltinMcpConfig,
+  t: Translator
+): BuiltinKeyFormDescriptor | null {
+  if (builtin.kind === "builtin-tavily") {
+    return {
+      id: "tavily-api-key",
+      label: t("mcp.tavilyApiKeyLabel"),
+      optional: false,
+      description: t("validation.tavilyKeyRequired"),
+      links: [
+        { href: TAVILY_API_KEY_URL, label: t("mcp.getApiKey") },
+        { href: TAVILY_DOCS_URL, label: t("mcp.tavilyDocs") }
+      ],
+      placeholder: t("mcp.tavilyKeyPlaceholder")
+    }
+  }
+  if (builtin.kind === "builtin-exa") {
+    return {
+      id: "exa-api-key",
+      label: t("mcp.exaApiKeyLabel"),
+      optional: true,
+      description: t("mcp.exaHelp"),
+      links: [
+        { href: EXA_API_KEY_URL, label: t("mcp.getApiKey") },
+        { href: EXA_DOCS_URL, label: t("mcp.exaDocs") }
+      ],
+      placeholder: t("mcp.exaKeyPlaceholder")
+    }
+  }
+  const provider = getBuiltinProvider(builtin.providerId)
+  if (!provider) return null
+  return {
+    id: `${provider.id}-api-key`,
+    label: t(provider.apiKeyLabelKey),
+    optional: !provider.requiresApiKey,
+    description: t(provider.apiKeyHelpKey),
+    links: [
+      { href: provider.apiKeyUrl, label: t("mcp.getApiKey") },
+      { href: provider.docsUrl, label: t(provider.docsLabelKey) }
+    ],
+    placeholder: t(provider.apiKeyPlaceholderKey)
+  }
+}
+
+function FormField({
+  id,
+  label,
+  description,
+  links,
+  children
+}: {
+  id: string
+  label: ReactNode
+  description?: ReactNode
+  links?: FormFieldLink[]
+  children: ReactNode
+}) {
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={id}>{label}</Label>
+      {description && (
+        <p className="text-xs text-muted-foreground">{description}</p>
+      )}
+      {children}
+      {links && links.length > 0 && (
+        <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
+          {links.map((link, index) => (
+            <span key={link.href} className="inline-flex items-center gap-1.5">
+              {index > 0 && <span aria-hidden="true">·</span>}
+              <a
+                href={link.href}
+                target="_blank"
+                rel="noreferrer"
+                className="underline hover:text-foreground">
+                {link.label}
+              </a>
+            </span>
+          ))}
+        </p>
+      )}
+    </div>
+  )
 }
 
 function PasswordInput({
@@ -110,6 +547,7 @@ function PasswordInput({
   placeholder: string
   onChange: (value: string) => void
 }) {
+  const { t } = useI18n()
   const [visible, setVisible] = useState(false)
 
   return (
@@ -120,34 +558,37 @@ function PasswordInput({
         placeholder={placeholder}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="pr-9"
+        className="pe-9"
       />
       <button
         type="button"
         onClick={() => setVisible((current) => !current)}
-        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-        title={visible ? "Hide" : "Show"}>
-        {visible ? (
-          <EyeOff className="h-4 w-4" />
-        ) : (
-          <Eye className="h-4 w-4" />
-        )}
+        className="absolute end-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+        title={visible ? t("common.hide") : t("common.show")}>
+        {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
       </button>
     </div>
   )
 }
 
 function KeyValueEditor({
-  title,
   kind,
   entries,
   onChange
 }: {
-  title: string
   kind: "header" | "query"
   entries: KeyValueEntry[]
   onChange: (entries: KeyValueEntry[]) => void
 }) {
+  const { t } = useI18n()
+  const title = kind === "header" ? t("mcp.headersTitle") : t("mcp.queryTitle")
+  const addLabel = kind === "header" ? t("mcp.addHeader") : t("mcp.addQuery")
+  const emptyLabel = kind === "header" ? t("mcp.noHeaders") : t("mcp.noQuery")
+  const namePlaceholder =
+    kind === "header"
+      ? t("mcp.headerNamePlaceholder")
+      : t("mcp.queryNamePlaceholder")
+
   const addRow = () => onChange([...entries, { name: "", value: "" }])
   const updateRow = (index: number, patch: Partial<KeyValueEntry>) =>
     onChange(
@@ -160,28 +601,22 @@ function KeyValueEditor({
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <Label>{title}</Label>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={addRow}>
+        <Button type="button" variant="ghost" size="sm" onClick={addRow}>
           <Plus className="h-3.5 w-3.5" />
-          Add {kind}
+          {addLabel}
         </Button>
       </div>
       {entries.length === 0 ? (
-        <p className="text-xs text-muted-foreground">
-          No {title.toLowerCase()} configured.
-        </p>
+        <p className="text-xs text-muted-foreground">{emptyLabel}</p>
       ) : (
         <div className="space-y-2">
           {entries.map((entry, index) => (
             <div key={index} className="flex items-center gap-2">
               <Input
-                aria-label={`${title} name ${index + 1}`}
-                placeholder={kind === "header" ? "Header name" : "Query name"}
+                aria-label={title + " " + (index + 1)}
+                placeholder={namePlaceholder}
                 value={entry.name}
                 onChange={(event) =>
                   updateRow(index, { name: event.target.value })
@@ -189,8 +624,8 @@ function KeyValueEditor({
                 className="w-2/5"
               />
               <Input
-                aria-label={`${title} value ${index + 1}`}
-                placeholder="Value"
+                aria-label={title + " " + (index + 1) + " value"}
+                placeholder={t("mcp.valuePlaceholder")}
                 value={entry.value}
                 onChange={(event) =>
                   updateRow(index, { value: event.target.value })
@@ -202,7 +637,7 @@ function KeyValueEditor({
                 variant="ghost"
                 size="icon"
                 onClick={() => removeRow(index)}
-                title="Remove">
+                title={t("common.remove")}>
                 <Trash2 className="h-4 w-4" />
               </Button>
             </div>
@@ -214,12 +649,9 @@ function KeyValueEditor({
 }
 
 function ToolList({ tools }: { tools: McpTool[] }) {
+  const { t } = useI18n()
   if (tools.length === 0) {
-    return (
-      <p className="text-xs text-muted-foreground">
-        No tools reported by this server.
-      </p>
-    )
+    return <p className="text-xs text-muted-foreground">{t("mcp.noTools")}</p>
   }
 
   return (
@@ -249,18 +681,25 @@ function ToolList({ tools }: { tools: McpTool[] }) {
 }
 
 function ConnectionSummary({
-  connection
+  connection,
+  compact = false
 }: {
   connection?: ConnectionState
+  compact?: boolean
 }) {
+  const { t } = useI18n()
   if (!connection) {
-    return <span className="text-xs text-muted-foreground">Not connected</span>
+    return (
+      <span className="text-xs text-muted-foreground">
+        {t("common.notConnected")}
+      </span>
+    )
   }
   if (connection.loading) {
     return (
       <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
         <Loader2 className="h-3.5 w-3.5 animate-spin" />
-        Connecting…
+        {t("common.connecting")}
       </span>
     )
   }
@@ -268,85 +707,74 @@ function ConnectionSummary({
     return (
       <span className="inline-flex max-w-full items-start gap-1.5 text-xs text-red-600 dark:text-red-400">
         <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        <span className="break-words">{connection.error}</span>
+        <span className={compact ? "line-clamp-2 break-words" : "break-words"}>
+          {connection.error}
+        </span>
       </span>
     )
   }
   return (
     <span className="inline-flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400">
-      <CheckCircle className="h-3.5 w-3.5" />
-      Connected · MCP {connection.protocolVersion} ·{" "}
-      {connection.tools?.length ?? 0} tools
+      <CheckCircle className="h-3.5 w-3.5 shrink-0" />
+      {t("common.connectedTools", {
+        count: connection.tools?.length ?? 0
+      })}
     </span>
   )
 }
 
-function McpServerCard({
+function McpServerTile({
   server,
   connection,
   errors,
-  confirmingDelete,
   onToggle,
-  onApiKeyChange,
-  onRemoteChange,
   onRefresh,
-  onRequestDelete,
-  onCancelDelete,
-  onConfirmDelete
+  onConfigure
 }: {
   server: McpServerConfig
   connection?: ConnectionState
   errors: string[]
-  confirmingDelete: boolean
   onToggle: (enabled: boolean) => void
-  onApiKeyChange: (value: string) => void
-  onRemoteChange: (
-    patch: Partial<Pick<RemoteMcpConfig, "name" | "url" | "headers" | "query">>
-  ) => void
   onRefresh: () => void
-  onRequestDelete: () => void
-  onCancelDelete: () => void
-  onConfirmDelete: () => void
+  onConfigure: () => void
 }) {
-  const tavily = server.kind === "builtin-tavily" ? server : null
-  const remote = server.kind === "remote" ? server : null
-  const liveErrors = validateMcpServerConfig(server)
-  const canEnable = tavily
-    ? tavily.apiKey.trim().length > 0
+  const { t } = useI18n()
+  const builtin = isBuiltinMcpConfig(server) ? server : null
+  const liveErrors = validateMcpServerConfig(server, { t })
+  const enableErrors = validateMcpServerConfig(server, {
+    forEnable: true,
+    t
+  })
+  const canEnable = builtin
+    ? enableErrors.length === 0
     : liveErrors.length === 0
   const displayErrors = Array.from(new Set([...liveErrors, ...errors]))
   const refreshDisabled =
     !server.enabled ||
     Boolean(connection?.loading) ||
-    !canEnable ||
-    liveErrors.length > 0
+    liveErrors.length > 0 ||
+    !canEnable
+  const serverUrl = getMcpServerUrl(server)
+  const name = getMcpServerName(server) || t("common.newMcpServer")
 
   return (
-    <div className="space-y-4 rounded-xl border p-5">
-      <div className="flex items-start justify-between gap-4">
+    <div className="flex min-h-[176px] flex-col gap-3 rounded-xl border p-4 transition-colors hover:border-primary/30">
+      <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted">
-            {tavily ? (
-              <Wrench className="h-4 w-4" />
-            ) : (
-              <Server className="h-4 w-4" />
-            )}
-          </div>
+          <McpLogo server={server} size="md" />
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-sm font-medium">
-              <span className="truncate">
-                {getMcpServerName(server) || "New MCP server"}
-              </span>
-              {tavily && (
-                <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-normal uppercase tracking-wide text-muted-foreground">
-                  Built-in
+            <div className="flex items-center gap-1.5">
+              <span className="truncate text-sm font-medium">{name}</span>
+              {builtin && (
+                <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-normal uppercase tracking-wide text-muted-foreground">
+                  {t("common.builtIn")}
                 </span>
               )}
             </div>
-            <p className="truncate text-xs text-muted-foreground">
-              {tavily
-                ? TAVILY_MCP_URL
-                : remote?.url || "HTTPS Streamable HTTP endpoint"}
+            <p
+              className="truncate text-xs text-muted-foreground"
+              title={serverUrl}>
+              {displayUrl(serverUrl)}
             </p>
           </div>
         </div>
@@ -354,154 +782,386 @@ function McpServerCard({
           checked={server.enabled}
           disabled={!canEnable && !server.enabled}
           onCheckedChange={onToggle}
-          aria-label={`Enable ${getMcpServerName(server) || "MCP server"}`}
+          aria-label={
+            getMcpServerName(server)
+              ? t("mcp.enableServer", { server: getMcpServerName(server) })
+              : t("mcp.enableServerGeneric")
+          }
         />
       </div>
 
-      {tavily && (
-        <div className="space-y-2">
-          <Label htmlFor={`tavily-api-key-${tavily.id}`}>
-            Tavily API Key
-          </Label>
-          <p className="text-xs text-muted-foreground">
-            Required to enable Tavily. Get one at{" "}
-            <a
-              href={TAVILY_API_KEY_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="underline hover:text-foreground">
-              {displayUrl(TAVILY_API_KEY_URL)}
-            </a>
-            . Learn more at{" "}
-            <a
-              href={TAVILY_DOCS_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="underline hover:text-foreground">
-              {displayUrl(TAVILY_DOCS_URL)}
-            </a>
+      <div className="min-h-0 flex-1 space-y-1.5">
+        <ConnectionSummary connection={connection} compact />
+        {builtin && !builtin.apiKey.trim() && (
+          <p
+            className={
+              "text-xs " +
+              (builtinNeedsApiKey(builtin)
+                ? "text-amber-600 dark:text-amber-400"
+                : "text-muted-foreground")
+            }>
+            {builtinNeedsApiKey(builtin)
+              ? t("mcp.addApiKeyToEnable")
+              : t("mcp.apiKeyOptional")}
           </p>
-          <PasswordInput
-            id={`tavily-api-key-${tavily.id}`}
-            value={tavily.apiKey}
-            placeholder="tvly-..."
-            onChange={onApiKeyChange}
-          />
-          {!tavily.apiKey.trim() && (
-            <p className="text-xs text-muted-foreground">
-              Add an API key to enable this server.
-            </p>
-          )}
-        </div>
-      )}
+        )}
+        {displayErrors.length > 0 && (
+          <p
+            className="line-clamp-2 break-words text-xs text-red-600 dark:text-red-400"
+            title={displayErrors.join(" ")}>
+            {displayErrors[0]}
+          </p>
+        )}
+      </div>
 
-      {remote && (
-        <div className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor={`server-name-${remote.id}`}>Server Name</Label>
-              <Input
-                id={`server-name-${remote.id}`}
-                value={remote.name}
-                placeholder="My MCP server"
-                onChange={(event) =>
-                  onRemoteChange({ name: event.target.value })
-                }
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor={`server-url-${remote.id}`}>Server URL</Label>
-              <Input
-                id={`server-url-${remote.id}`}
-                value={remote.url}
-                placeholder="https://example.com/mcp"
-                onChange={(event) =>
-                  onRemoteChange({ url: event.target.value })
-                }
-              />
+      <div className="flex items-center gap-2 border-t pt-3">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={onConfigure}
+          className="flex-1">
+          {t("common.configure")}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={onRefresh}
+          disabled={refreshDisabled}
+          title={t("mcp.refreshToolsTitle")}>
+          {connection?.loading ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <RefreshCw className="h-3.5 w-3.5" />
+          )}
+          {t("common.refresh")}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function McpServerEditor({
+  server,
+  savedServer,
+  dirty,
+  connection,
+  verificationTools,
+  errors,
+  submitError,
+  verifying,
+  confirmingDelete,
+  onClose,
+  onToggle,
+  onApiKeyChange,
+  onRemoteChange,
+  onConfirm,
+  onRefreshSaved,
+  onRequestDelete,
+  onCancelDelete,
+  onConfirmDelete
+}: {
+  server: McpServerConfig
+  savedServer: McpServerConfig | null
+  dirty: boolean
+  connection?: ConnectionState
+  verificationTools?: McpTool[]
+  errors: string[]
+  submitError: string | null
+  verifying: boolean
+  confirmingDelete: boolean
+  onClose: () => void
+  onToggle: (enabled: boolean) => void
+  onApiKeyChange: (value: string) => void
+  onRemoteChange: (
+    patch: Partial<Pick<RemoteMcpConfig, "name" | "url" | "headers" | "query">>
+  ) => void
+  onConfirm: () => void
+  onRefreshSaved: () => void
+  onRequestDelete: () => void
+  onCancelDelete: () => void
+  onConfirmDelete: () => void
+}) {
+  const { t } = useI18n()
+  const builtin = isBuiltinMcpConfig(server) ? server : null
+  const remote = server.kind === "remote" ? server : null
+  const builtinForm = builtin ? describeBuiltinKeyForm(builtin, t) : null
+  const liveErrors = validateMcpServerConfig(server, { t })
+  const canEnable = builtin
+    ? validateMcpServerConfig(server, { forEnable: true, t }).length === 0
+    : liveErrors.length === 0
+  const displayErrors = Array.from(new Set([...liveErrors, ...errors]))
+  const savedErrors = savedServer
+    ? validateMcpServerConfig(savedServer, { forEnable: true, t })
+    : []
+  const refreshDisabled =
+    dirty ||
+    !savedServer ||
+    !savedServer.enabled ||
+    Boolean(connection?.loading) ||
+    savedErrors.length > 0
+  const confirmDisabled = verifying || (Boolean(savedServer) && !dirty)
+  const name = getMcpServerName(server) || t("common.newMcpServer")
+  const displayedTools = !dirty
+    ? connection?.tools ?? verificationTools
+    : undefined
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose()
+    }
+    document.addEventListener("keydown", handleKeyDown)
+    return () => document.removeEventListener("keydown", handleKeyDown)
+  }, [onClose])
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose()
+      }}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="mcp-editor-title"
+        className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border bg-background shadow-xl">
+        <div className="flex items-start justify-between gap-4 border-b px-6 py-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <McpLogo server={server} size="lg" />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2
+                  id="mcp-editor-title"
+                  className="truncate text-base font-semibold">
+                  {name}
+                </h2>
+                {builtin && (
+                  <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-normal uppercase tracking-wide text-muted-foreground">
+                    {t("common.builtIn")}
+                  </span>
+                )}
+              </div>
+              <p
+                className="truncate text-xs text-muted-foreground"
+                title={getMcpServerUrl(server)}>
+                {displayUrl(getMcpServerUrl(server))}
+              </p>
             </div>
           </div>
-          <KeyValueEditor
-            title="Headers"
-            kind="header"
-            entries={remote.headers}
-            onChange={(headers) => onRemoteChange({ headers })}
-          />
-          <KeyValueEditor
-            title="Query Parameters"
-            kind="query"
-            entries={remote.query}
-            onChange={(query) => onRemoteChange({ query })}
-          />
-        </div>
-      )}
-
-      {displayErrors.length > 0 && (
-        <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
-          <ul className="list-disc space-y-1 pl-4">
-            {displayErrors.map((error) => (
-              <li key={error}>{error}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
-        <ConnectionSummary connection={connection} />
-        <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
-            variant="outline"
-            size="sm"
-            onClick={onRefresh}
-            disabled={refreshDisabled}>
-            {connection?.loading ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <RefreshCw className="h-3.5 w-3.5" />
-            )}
-            {connection?.loading ? "Connecting…" : "Refresh tools"}
+            variant="ghost"
+            size="icon"
+            onClick={onClose}
+            title={t("common.close")}
+            aria-label={t("mcp.closeEditorAria")}>
+            <X className="h-4 w-4" />
           </Button>
-          {remote &&
-            (confirmingDelete ? (
-              <>
+        </div>
+
+        <div className="space-y-5 overflow-y-auto px-6 py-5">
+          {builtin && builtinForm && (
+            <FormField
+              id={builtinForm.id}
+              label={
+                <>
+                  {builtinForm.label}
+                  {builtinForm.optional && (
+                    <span className="font-normal text-muted-foreground">
+                      {" "}
+                      {t("mcp.optional")}
+                    </span>
+                  )}
+                </>
+              }
+              description={builtinForm.description}
+              links={builtinForm.links}>
+              <PasswordInput
+                id={builtinForm.id}
+                value={builtin.apiKey}
+                placeholder={builtinForm.placeholder}
+                onChange={onApiKeyChange}
+              />
+            </FormField>
+          )}
+
+          {remote && (
+            <div className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor={"server-name-" + remote.id}>
+                    {t("mcp.serverNameLabel")}
+                  </Label>
+                  <Input
+                    id={"server-name-" + remote.id}
+                    value={remote.name}
+                    placeholder={t("mcp.serverNamePlaceholder")}
+                    onChange={(event) =>
+                      onRemoteChange({ name: event.target.value })
+                    }
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor={"server-url-" + remote.id}>
+                    {t("mcp.serverUrlLabel")}
+                  </Label>
+                  <Input
+                    id={"server-url-" + remote.id}
+                    value={remote.url}
+                    placeholder={t("mcp.serverUrlPlaceholder")}
+                    onChange={(event) =>
+                      onRemoteChange({ url: event.target.value })
+                    }
+                  />
+                </div>
+              </div>
+              <KeyValueEditor
+                kind="header"
+                entries={remote.headers}
+                onChange={(headers) => onRemoteChange({ headers })}
+              />
+              <KeyValueEditor
+                kind="query"
+                entries={remote.query}
+                onChange={(query) => onRemoteChange({ query })}
+              />
+            </div>
+          )}
+
+          {displayErrors.length > 0 && (
+            <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
+              <ul className="list-disc space-y-1 ps-4">
+                {displayErrors.map((error) => (
+                  <li key={error}>{error}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {submitError && (
+            <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
+              <p className="whitespace-pre-wrap break-words">{submitError}</p>
+            </div>
+          )}
+
+          <div className="space-y-3 border-t pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Switch
+                  checked={server.enabled}
+                  disabled={!canEnable && !server.enabled}
+                  onCheckedChange={onToggle}
+                  aria-label={
+                    getMcpServerName(server)
+                      ? t("mcp.enableServer", {
+                          server: getMcpServerName(server)
+                        })
+                      : t("mcp.enableServerGeneric")
+                  }
+                />
+                <span className="text-xs text-muted-foreground">
+                  {server.enabled ? t("common.enabled") : t("common.disabled")}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   type="button"
-                  variant="destructive"
                   size="sm"
-                  onClick={onConfirmDelete}>
-                  Confirm delete
+                  onClick={onConfirm}
+                  disabled={confirmDisabled}>
+                  {verifying ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <CheckCircle className="h-3.5 w-3.5" />
+                  )}
+                  {verifying
+                    ? t("mcp.verifying")
+                    : savedServer && !dirty
+                      ? t("mcp.noChanges")
+                      : t("mcp.confirmVerify")}
                 </Button>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={onCancelDelete}>
-                  Cancel
+                  onClick={onRefreshSaved}
+                  disabled={refreshDisabled}
+                  title={
+                    dirty
+                      ? t("mcp.refreshNeedsConfirm")
+                      : t("mcp.refreshToolsTitle")
+                  }>
+                  {connection?.loading ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  )}
+                  {connection?.loading
+                    ? t("common.connecting")
+                    : t("mcp.refreshTools")}
                 </Button>
-              </>
-            ) : (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={onRequestDelete}
-                title="Delete server">
-                <Trash2 className="h-3.5 w-3.5" />
-                Delete
-              </Button>
-            ))}
+                {remote &&
+                  savedServer &&
+                  (confirmingDelete ? (
+                    <>
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="sm"
+                        onClick={onConfirmDelete}>
+                        {t("common.confirmDelete")}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={onCancelDelete}>
+                        {t("common.cancel")}
+                      </Button>
+                    </>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={onRequestDelete}
+                      title={t("mcp.deleteTitle")}>
+                      <Trash2 className="h-3.5 w-3.5" />
+                      {t("common.delete")}
+                    </Button>
+                  ))}
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {t("mcp.confirmHint")}
+            </p>
+          </div>
+
+          {!dirty && connection && (
+            <ConnectionSummary connection={connection} />
+          )}
+          {!connection && verificationTools !== undefined && (
+            <span className="inline-flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400">
+              <CheckCircle className="h-3.5 w-3.5 shrink-0" />
+              {t("common.verifiedTools", {
+                count: verificationTools.length
+              })}
+            </span>
+          )}
+
+          {displayedTools !== undefined && (
+            <div className="space-y-2 border-t pt-4">
+              <div className="text-xs font-medium text-muted-foreground">
+                {t("common.toolsHeading", {
+                  count: displayedTools.length
+                })}
+              </div>
+              <ToolList tools={displayedTools} />
+            </div>
+          )}
         </div>
       </div>
-
-      {connection?.tools && (
-        <div className="space-y-2 border-t pt-3">
-          <div className="text-xs font-medium text-muted-foreground">
-            Tools ({connection.tools.length})
-          </div>
-          <ToolList tools={connection.tools} />
-        </div>
-      )}
     </div>
   )
 }
@@ -509,8 +1169,28 @@ function McpServerCard({
 function OptionsPage() {
   const [loaded, setLoaded] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [activeTab, setActiveTab] = useState<SettingsTab>(
+    () => getSettingsTabFromLocation() ?? "general"
+  )
 
-  const [provider, setProvider] = useState<ProviderId>("openai")
+  useEffect(() => {
+    const handleHashChange = () => {
+      const tab = getSettingsTabFromLocation()
+      if (tab) setActiveTab(tab)
+    }
+    window.addEventListener("hashchange", handleHashChange)
+    return () => window.removeEventListener("hashchange", handleHashChange)
+  }, [])
+
+  const [generalSettings, setGeneralSettings] = useState<GeneralSettings>(
+    createDefaultGeneralSettings()
+  )
+  const [generalSaveState, setGeneralSaveState] = useState<
+    "idle" | "saving" | "saved" | "error"
+  >("idle")
+  const [generalError, setGeneralError] = useState<string | null>(null)
+
+  const [provider, setProvider] = useState<ProviderId>("openrouter")
   const [drafts, setDrafts] = useState<ProviderDrafts>({})
   const [savedProviders, setSavedProviders] = useState<ProviderDrafts>({})
   const [llmSaving, setLlmSaving] = useState(false)
@@ -525,22 +1205,37 @@ function OptionsPage() {
     "idle"
   )
   const [mcpSaveError, setMcpSaveError] = useState<string | null>(null)
-  const [serverErrors, setServerErrors] = useState<Record<string, string[]>>(
-    {}
-  )
+  const [serverErrors, setServerErrors] = useState<Record<string, string[]>>({})
   const [connections, setConnections] = useState<
     Record<string, ConnectionState>
   >({})
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const [editingServerId, setEditingServerId] = useState<string | null>(null)
+  const [editorDraft, setEditorDraft] = useState<McpServerConfig | null>(null)
+  const [editorSubmitError, setEditorSubmitError] = useState<string | null>(
+    null
+  )
+  const [editorVerification, setEditorVerification] =
+    useState<EditorVerification | null>(null)
+  const [editorConfirming, setEditorConfirming] = useState(false)
+
+  const locale = resolveLocale(generalSettings.language)
+  const { t } = useTranslator(locale)
 
   const managerRef = useRef<McpManager | null>(null)
   if (!managerRef.current) managerRef.current = new McpManager()
 
   const mcpLoadedRef = useRef(false)
   const lastSavedMcpRef = useRef("")
+  const mcpSettingsRef = useRef<McpSettings>({ version: 1, servers: [] })
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const llmSavedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const generalSavedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  )
   const abortsRef = useRef<Record<string, AbortController>>({})
+  const verifyAbortRef = useRef<AbortController | null>(null)
+  const editorSessionRef = useRef(0)
 
   useEffect(() => {
     let cancelled = false
@@ -548,10 +1243,12 @@ function OptionsPage() {
     loadAppSettings()
       .then((settings) => {
         if (cancelled) return
+        setGeneralSettings(settings.general)
         setProvider(settings.llm.provider)
         setDrafts(settings.llm.providers)
         setSavedProviders(settings.llm.providers)
         setMcpSettings(settings.mcp)
+        mcpSettingsRef.current = settings.mcp
         lastSavedMcpRef.current = JSON.stringify(settings.mcp)
         mcpLoadedRef.current = true
         setLoaded(true)
@@ -560,9 +1257,7 @@ function OptionsPage() {
         if (!manager) return
         manager.setServers(settings.mcp.servers)
 
-        const enabled = settings.mcp.servers.filter(
-          (server) => server.enabled
-        )
+        const enabled = settings.mcp.servers.filter((server) => server.enabled)
         if (enabled.length === 0) return
 
         setConnections((prev) => {
@@ -582,7 +1277,6 @@ function OptionsPage() {
               for (const connection of result.servers) {
                 next[connection.serverId] = {
                   loading: false,
-                  protocolVersion: connection.protocolVersion,
                   tools: connection.tools,
                   connectedAt: connection.connectedAt
                 }
@@ -601,7 +1295,9 @@ function OptionsPage() {
       .catch((error) => {
         if (cancelled) return
         setLoadError(
-          error instanceof Error ? error.message : "Failed to load settings."
+          error instanceof Error
+            ? error.message
+            : t("common.failedToLoadSettings")
         )
         setLoaded(true)
       })
@@ -625,17 +1321,15 @@ function OptionsPage() {
     setMcpSaveState("idle")
     saveTimerRef.current = setTimeout(() => {
       saveMcpSettings(mcpSettings)
-        .then(() => {
-          lastSavedMcpRef.current = serialized
+        .then((saved) => {
+          lastSavedMcpRef.current = JSON.stringify(saved)
           setMcpSaveState("saved")
           setMcpSaveError(null)
         })
         .catch((error) => {
           setMcpSaveState("error")
           setMcpSaveError(
-            error instanceof Error
-              ? error.message
-              : "Failed to save MCP settings."
+            error instanceof Error ? error.message : t("mcp.saveError")
           )
         })
     }, 400)
@@ -643,18 +1337,46 @@ function OptionsPage() {
     return () => {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
     }
-  }, [mcpSettings, loaded])
+  }, [mcpSettings, loaded, t])
 
   useEffect(() => {
     return () => {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
       if (llmSavedTimerRef.current) clearTimeout(llmSavedTimerRef.current)
+      if (generalSavedTimerRef.current) {
+        clearTimeout(generalSavedTimerRef.current)
+      }
+      verifyAbortRef.current?.abort()
       const controllers = Object.values(abortsRef.current)
       abortsRef.current = {}
       for (const controller of controllers) controller.abort()
       void managerRef.current?.closeAll()
     }
   }, [])
+
+  const handleGeneralChange = async (patch: Partial<GeneralSettings>) => {
+    if (generalSaveState === "saving") return
+    const next = { ...generalSettings, ...patch }
+    setGeneralSaveState("saving")
+    setGeneralError(null)
+    try {
+      const saved = await saveGeneralSettings(next)
+      setGeneralSettings(saved)
+      setGeneralSaveState("saved")
+      if (generalSavedTimerRef.current) {
+        clearTimeout(generalSavedTimerRef.current)
+      }
+      generalSavedTimerRef.current = setTimeout(
+        () => setGeneralSaveState("idle"),
+        2000
+      )
+    } catch (error) {
+      setGeneralSaveState("error")
+      setGeneralError(
+        error instanceof Error ? error.message : t("general.saveError")
+      )
+    }
+  }
 
   const definition = PROVIDERS[provider]
   const draft = getDraft(drafts, provider)
@@ -676,7 +1398,7 @@ function OptionsPage() {
 
   const handleSaveLlm = async () => {
     if (llmSaving) return
-    const errors = validateProviderConfig(provider, draft)
+    const errors = validateProviderConfig(provider, draft, t)
     if (errors.length > 0) {
       setLlmError(errors.join(" "))
       setLlmSaved(false)
@@ -686,7 +1408,7 @@ function OptionsPage() {
     setLlmSaving(true)
     setLlmError(null)
     try {
-      const normalized = normalizeProviderForSave(provider, draft)
+      const normalized = normalizeProviderForSave(provider, draft, t)
       const saved = await saveLlmSettings({
         version: 2,
         provider,
@@ -699,45 +1421,20 @@ function OptionsPage() {
       llmSavedTimerRef.current = setTimeout(() => setLlmSaved(false), 2000)
     } catch (error) {
       setLlmSaved(false)
-      setLlmError(
-        error instanceof Error ? error.message : "Failed to save settings."
-      )
+      setLlmError(error instanceof Error ? error.message : t("llm.saveError"))
     } finally {
       setLlmSaving(false)
     }
-  }
-
-  const updateServerConfig = (
-    id: string,
-    updater: (server: McpServerConfig) => McpServerConfig,
-    resetConnection = true
-  ) => {
-    setMcpSettings((prev) => ({
-      version: 1,
-      servers: prev.servers.map((server) =>
-        server.id === id ? updater(server) : server
-      )
-    }))
-    if (!resetConnection) return
-    setConnections((prev) => {
-      if (!(id in prev)) return prev
-      const next = { ...prev }
-      delete next[id]
-      return next
-    })
-    setServerErrors((prev) => {
-      if (!(id in prev)) return prev
-      const next = { ...prev }
-      delete next[id]
-      return next
-    })
   }
 
   const connectServer = async (server: McpServerConfig) => {
     const manager = managerRef.current
     if (!manager) return
 
-    const errors = validateMcpServerConfig(server, { forEnable: true })
+    const errors = validateMcpServerConfig(server, {
+      forEnable: true,
+      t
+    })
     if (errors.length > 0) {
       setServerErrors((prev) => ({ ...prev, [server.id]: errors }))
       setConnections((prev) => ({
@@ -769,7 +1466,6 @@ function OptionsPage() {
         ...prev,
         [server.id]: {
           loading: false,
-          protocolVersion: connection.protocolVersion,
           tools: connection.tools,
           connectedAt: connection.connectedAt
         }
@@ -787,20 +1483,38 @@ function OptionsPage() {
     }
   }
 
+  const applyMcpSettings = (next: McpSettings) => {
+    mcpSettingsRef.current = next
+    setMcpSettings(next)
+  }
+
   const handleToggleServer = (server: McpServerConfig, enabled: boolean) => {
     if (enabled) {
-      const errors = validateMcpServerConfig(server, { forEnable: true })
+      const errors = validateMcpServerConfig(server, {
+        forEnable: true,
+        t
+      })
       if (errors.length > 0) {
         setServerErrors((prev) => ({ ...prev, [server.id]: errors }))
         return
       }
     }
 
-    const updated: McpServerConfig =
-      server.kind === "builtin-tavily"
-        ? { ...server, enabled }
-        : { ...server, enabled }
-    updateServerConfig(server.id, () => updated)
+    const updated = setServerEnabled(server, enabled)
+    const prev = mcpSettingsRef.current
+    applyMcpSettings({
+      version: 1,
+      servers: prev.servers.map((current) =>
+        current.id === server.id ? updated : current
+      )
+    })
+
+    setServerErrors((prev) => {
+      if (!(server.id in prev)) return prev
+      const next = { ...prev }
+      delete next[server.id]
+      return next
+    })
 
     if (!enabled) {
       abortsRef.current[server.id]?.abort()
@@ -814,7 +1528,37 @@ function OptionsPage() {
       return
     }
 
+    setConnections((prev) => {
+      if (!(server.id in prev)) return prev
+      const next = { ...prev }
+      delete next[server.id]
+      return next
+    })
     void connectServer(updated)
+  }
+
+  const resetEditorState = () => {
+    verifyAbortRef.current?.abort()
+    verifyAbortRef.current = null
+    editorSessionRef.current += 1
+    setEditorConfirming(false)
+    setEditorDraft(null)
+    setEditorSubmitError(null)
+    setEditorVerification(null)
+    setEditingServerId(null)
+    setConfirmDeleteId(null)
+  }
+
+  const openEditor = (server: McpServerConfig) => {
+    verifyAbortRef.current?.abort()
+    verifyAbortRef.current = null
+    editorSessionRef.current += 1
+    setEditingServerId(server.id)
+    setEditorDraft(cloneServerConfig(server))
+    setEditorSubmitError(null)
+    setEditorVerification(null)
+    setEditorConfirming(false)
+    setConfirmDeleteId(null)
   }
 
   const handleAddServer = () => {
@@ -827,19 +1571,158 @@ function OptionsPage() {
       headers: [],
       query: []
     }
-    setMcpSettings((prev) => ({
-      version: 1,
-      servers: [...prev.servers, server]
-    }))
+    verifyAbortRef.current?.abort()
+    verifyAbortRef.current = null
+    editorSessionRef.current += 1
+    setEditingServerId(server.id)
+    setEditorDraft(server)
+    setEditorSubmitError(null)
+    setEditorVerification(null)
+    setEditorConfirming(false)
+    setConfirmDeleteId(null)
+  }
+
+  const closeEditor = () => {
+    resetEditorState()
+  }
+
+  const updateEditorDraft = (
+    updater: (current: McpServerConfig) => McpServerConfig
+  ) => {
+    setEditorDraft((current) => (current ? updater(current) : current))
+    setEditorSubmitError(null)
+    setEditorVerification(null)
+    setConfirmDeleteId(null)
+  }
+
+  const handleConfirmEditor = async () => {
+    const draftServer = editorDraft
+    if (!draftServer || editorConfirming) return
+    const manager = managerRef.current
+    if (!manager) return
+
+    const session = editorSessionRef.current
+    const normalized = normalizeMcpServerConfig(draftServer)
+    const localErrors = validateMcpServerConfig(normalized, {
+      forVerify: true,
+      t
+    })
+    if (localErrors.length > 0) {
+      setEditorSubmitError(localErrors.join(" "))
+      return
+    }
+
+    verifyAbortRef.current?.abort()
+    const controller = new AbortController()
+    verifyAbortRef.current = controller
+    setEditorConfirming(true)
+    setEditorSubmitError(null)
+    setEditorVerification(null)
+
+    let phase: "verify" | "save" = "verify"
+    try {
+      const verification = await manager.verifyConfig(
+        normalized,
+        controller.signal
+      )
+      if (controller.signal.aborted || session !== editorSessionRef.current) {
+        return
+      }
+
+      phase = "save"
+      const previous = mcpSettingsRef.current
+      const exists = previous.servers.some(
+        (server) => server.id === normalized.id
+      )
+      const nextServers = exists
+        ? previous.servers.map((server) =>
+            server.id === normalized.id ? normalized : server
+          )
+        : [...previous.servers, normalized]
+      const nextSettings: McpSettings = {
+        version: 1,
+        servers: nextServers
+      }
+
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current)
+        saveTimerRef.current = null
+      }
+
+      const saved = await saveMcpSettings(nextSettings)
+      mcpSettingsRef.current = saved
+      lastSavedMcpRef.current = JSON.stringify(saved)
+      setMcpSettings(saved)
+      setMcpSaveState("saved")
+      setMcpSaveError(null)
+
+      const savedConfig =
+        saved.servers.find((server) => server.id === normalized.id) ||
+        normalized
+      managerRef.current?.invalidate(savedConfig.id)
+
+      setServerErrors((prev) => {
+        if (!(savedConfig.id in prev)) return prev
+        const next = { ...prev }
+        delete next[savedConfig.id]
+        return next
+      })
+
+      if (savedConfig.enabled) {
+        setConnections((prev) => ({
+          ...prev,
+          [savedConfig.id]: {
+            loading: false,
+            tools: verification.tools,
+            connectedAt: verification.connectedAt
+          }
+        }))
+      } else {
+        setConnections((prev) => {
+          if (!(savedConfig.id in prev)) return prev
+          const next = { ...prev }
+          delete next[savedConfig.id]
+          return next
+        })
+      }
+
+      if (session === editorSessionRef.current) {
+        setEditorDraft(savedConfig)
+        setEditorVerification({
+          serverId: savedConfig.id,
+          tools: verification.tools,
+          connectedAt: verification.connectedAt
+        })
+        setEditorSubmitError(null)
+        setEditorConfirming(false)
+        setConfirmDeleteId(null)
+      }
+    } catch (error) {
+      if (controller.signal.aborted || session !== editorSessionRef.current) {
+        return
+      }
+      const prefix =
+        phase === "save" ? t("mcp.saveError") : t("mcp.verifyFailed")
+      setEditorSubmitError(prefix + " " + describeMcpError(error))
+      setEditorConfirming(false)
+    } finally {
+      if (verifyAbortRef.current === controller) {
+        verifyAbortRef.current = null
+      }
+      if (session === editorSessionRef.current) {
+        setEditorConfirming(false)
+      }
+    }
   }
 
   const handleDeleteServer = (id: string) => {
     abortsRef.current[id]?.abort()
     managerRef.current?.invalidate(id)
-    setMcpSettings((prev) => ({
+    const prev = mcpSettingsRef.current
+    applyMcpSettings({
       version: 1,
       servers: prev.servers.filter((server) => server.id !== id)
-    }))
+    })
     setConnections((prev) => {
       if (!(id in prev)) return prev
       const next = { ...prev }
@@ -853,264 +1736,501 @@ function OptionsPage() {
       return next
     })
     setConfirmDeleteId(null)
+    if (editingServerId === id) {
+      resetEditorState()
+    }
   }
+
+  const editorSavedServer = editingServerId
+    ? mcpSettings.servers.find((server) => server.id === editingServerId) ||
+      null
+    : null
+  const editorDirty = editorDraft
+    ? JSON.stringify(editorDraft) !== JSON.stringify(editorSavedServer)
+    : false
 
   if (!loaded) {
     return (
-      <div className="flex h-screen items-center justify-center">
-        <p className="text-sm text-muted-foreground">Loading...</p>
-      </div>
+      <I18nProvider locale={locale}>
+        <div className="flex h-screen items-center justify-center">
+          <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
+        </div>
+      </I18nProvider>
     )
   }
 
   if (loadError) {
     return (
-      <div className="flex h-screen items-center justify-center px-6">
-        <div className="flex max-w-md items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          <div className="min-w-0">
-            <div className="font-medium">Failed to load settings</div>
-            <div className="mt-1 break-words">{loadError}</div>
+      <I18nProvider locale={locale}>
+        <div className="flex h-screen items-center justify-center px-6">
+          <div className="flex max-w-md items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <div className="min-w-0">
+              <div className="font-medium">
+                {t("common.failedToLoadSettings")}
+              </div>
+              <div className="mt-1 break-words">{loadError}</div>
+            </div>
           </div>
         </div>
-      </div>
+      </I18nProvider>
     )
   }
 
   return (
-    <div className="mx-auto max-w-2xl px-6 py-10">
-      <div className="mb-8 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-            <Settings className="h-5 w-5" />
+    <I18nProvider locale={locale}>
+      <div className="mx-auto max-w-7xl px-6 py-10">
+        <div className="mb-6 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+              <Settings className="h-5 w-5" />
+            </div>
+            <div>
+              <h1 className="text-lg font-semibold">{t("settings.title")}</h1>
+              <p className="text-xs text-muted-foreground">
+                {t("settings.subtitle")}
+              </p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-lg font-semibold">Settings</h1>
-            <p className="text-xs text-muted-foreground">
-              Configure LLM providers and MCP servers
-            </p>
-          </div>
+          <a
+            href="https://github.com/alen-hh/sidepanel-agent"
+            target="_blank"
+            rel="noreferrer"
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            title="GitHub">
+            <Github className="h-5 w-5" />
+          </a>
         </div>
-        <a
-          href="https://github.com/alen-hh/sidepanel-agent"
-          target="_blank"
-          rel="noreferrer"
-          className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          title="GitHub">
-          <Github className="h-5 w-5" />
-        </a>
-      </div>
 
-      <div className="space-y-8">
-        <section className="space-y-4 rounded-xl border p-6">
-          <div className="flex items-center gap-2 text-sm font-medium">
+        <div
+          role="tablist"
+          aria-label={t("settings.tabsLabel")}
+          className="mb-8 flex w-fit gap-1 rounded-lg border bg-muted/30 p-1">
+          <button
+            type="button"
+            role="tab"
+            id="settings-tab-general"
+            aria-selected={activeTab === "general"}
+            aria-controls="settings-panel-general"
+            onClick={() => setActiveTab("general")}
+            className={
+              "inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors " +
+              (activeTab === "general"
+                ? "bg-background text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground")
+            }>
+            <Settings className="h-4 w-4" />
+            {t("tab.general")}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="settings-tab-llm"
+            aria-selected={activeTab === "llm"}
+            aria-controls="settings-panel-llm"
+            onClick={() => setActiveTab("llm")}
+            className={
+              "inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors " +
+              (activeTab === "llm"
+                ? "bg-background text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground")
+            }>
             <Bot className="h-4 w-4" />
-            LLM Providers
-          </div>
+            {t("tab.llm")}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="settings-tab-mcp"
+            aria-selected={activeTab === "mcp"}
+            aria-controls="settings-panel-mcp"
+            onClick={() => setActiveTab("mcp")}
+            className={
+              "inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors " +
+              (activeTab === "mcp"
+                ? "bg-background text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground")
+            }>
+            <Wrench className="h-4 w-4" />
+            {t("tab.mcp")}
+          </button>
+        </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="llm-provider">Provider</Label>
-            <select
-              id="llm-provider"
-              value={provider}
-              onChange={(event) =>
-                handleProviderChange(event.target.value as ProviderId)
-              }
-              className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
-              {PROVIDER_LIST.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-            <p className="text-xs text-muted-foreground">
-              {definition.description}{" "}
-              <a
-                href={definition.docsUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="underline hover:text-foreground">
-                Provider docs
-              </a>
-            </p>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="llm-api-key">
-              API Key{definition.keyOptional ? " (optional)" : ""}
-            </Label>
-            <PasswordInput
-              id="llm-api-key"
-              value={draft.apiKey}
-              placeholder={definition.keyPlaceholder}
-              onChange={(value) => updateDraft({ apiKey: value })}
-            />
-          </div>
-
-          {definition.extraField === "baseUrl" && (
-            <div className="space-y-2">
-              <Label htmlFor="llm-base-url">Base URL</Label>
-              <p className="text-xs text-muted-foreground">
-                HTTPS OpenAI-compatible endpoint. The path is used exactly as
-                entered; no suffix is added.
-              </p>
-              <Input
-                id="llm-base-url"
-                type="text"
-                placeholder="https://example.com/v1/"
-                value={draft.baseUrl || ""}
-                onChange={(event) =>
-                  updateDraft({ baseUrl: event.target.value })
-                }
-              />
-            </div>
-          )}
-
-          {definition.extraField === "endpoint" && (
-            <div className="space-y-2">
-              <Label htmlFor="llm-endpoint">Resource Endpoint</Label>
-              <p className="text-xs text-muted-foreground">
-                Azure OpenAI resource endpoint, for example
-                https://your-resource.openai.azure.com.
-              </p>
-              <Input
-                id="llm-endpoint"
-                type="text"
-                placeholder="https://your-resource.openai.azure.com"
-                value={draft.endpoint || ""}
-                onChange={(event) =>
-                  updateDraft({ endpoint: event.target.value })
-                }
-              />
-            </div>
-          )}
-
-          {definition.extraField === "region" && (
-            <div className="space-y-2">
-              <Label htmlFor="llm-region">AWS Region</Label>
-              <p className="text-xs text-muted-foreground">
-                Region hosting bedrock-runtime, for example us-east-1.
-              </p>
-              <Input
-                id="llm-region"
-                type="text"
-                placeholder="us-east-1"
-                value={draft.region || ""}
-                onChange={(event) =>
-                  updateDraft({ region: event.target.value })
-                }
-              />
-            </div>
-          )}
-
-          <div className="space-y-2">
-            <Label htmlFor="llm-model">Model ID</Label>
-            <p className="text-xs text-muted-foreground">
-              {definition.modelHelp ||
-                "The model identifier sent to this provider."}
-            </p>
-            <Input
-              id="llm-model"
-              type="text"
-              placeholder={definition.modelPlaceholder}
-              value={draft.model}
-              onChange={(event) => updateDraft({ model: event.target.value })}
-            />
-          </div>
-
-          {llmError && (
-            <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
-              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <div className="min-w-0 whitespace-pre-wrap break-words">
-                {llmError}
+        {activeTab === "general" && (
+          <div
+            role="tabpanel"
+            id="settings-panel-general"
+            aria-labelledby="settings-tab-general"
+            className="max-w-2xl">
+            <section className="space-y-6 rounded-xl border p-6">
+              <div className="flex items-center gap-2 text-sm font-medium">
+                <Settings className="h-4 w-4" />
+                {t("general.heading")}
               </div>
-            </div>
-          )}
 
-          <Button
-            type="button"
-            onClick={handleSaveLlm}
-            disabled={llmSaving}
-            className="w-full">
-            {llmSaving ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : llmSaved ? (
-              <CheckCircle className="h-4 w-4" />
-            ) : null}
-            {llmSaved ? "Saved" : llmSaving ? "Saving..." : "Save"}
-          </Button>
-        </section>
+              <div className="flex items-start justify-between gap-4 rounded-lg border bg-muted/20 p-4">
+                <div className="min-w-0 space-y-1">
+                  <Label
+                    htmlFor="auto-read-page"
+                    className="text-sm font-medium">
+                    {t("general.autoReadLabel")}
+                  </Label>
+                  <p className="text-xs text-muted-foreground">
+                    {t("general.autoReadDescription")}
+                  </p>
+                </div>
+                <Switch
+                  id="auto-read-page"
+                  checked={generalSettings.autoReadPageContext}
+                  disabled={generalSaveState === "saving"}
+                  onCheckedChange={(checked) =>
+                    void handleGeneralChange({ autoReadPageContext: checked })
+                  }
+                />
+              </div>
 
-        <section className="space-y-4 rounded-xl border p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-sm font-medium">
-              <Wrench className="h-4 w-4" />
-              MCP Servers
-            </div>
-            <div className="flex items-center gap-2 text-xs">
-              {mcpSaveState === "saved" && (
-                <span className="inline-flex items-center gap-1 text-muted-foreground">
+              <div className="space-y-2">
+                <Label htmlFor="follow-up-behavior">
+                  {t("general.followUpLabel")}
+                </Label>
+                <select
+                  id="follow-up-behavior"
+                  value={generalSettings.followUpBehavior}
+                  disabled={generalSaveState === "saving"}
+                  onChange={(event) =>
+                    void handleGeneralChange({
+                      followUpBehavior: event.target.value as FollowUpBehavior
+                    })
+                  }
+                  className="h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50">
+                  <option value="queue">{t("general.followUpQueue")}</option>
+                  <option value="interrupt">
+                    {t("general.followUpInterrupt")}
+                  </option>
+                </select>
+                <p className="text-xs text-muted-foreground">
+                  {t("general.followUpDescription")}
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="interface-language">
+                  {t("general.languageLabel")}
+                </Label>
+                <select
+                  id="interface-language"
+                  value={generalSettings.language}
+                  disabled={generalSaveState === "saving"}
+                  onChange={(event) =>
+                    void handleGeneralChange({
+                      language: event.target.value as LanguagePreference
+                    })
+                  }
+                  className="h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50">
+                  <option value="auto">
+                    {t("general.followBrowserLanguage")}
+                  </option>
+                  {LOCALE_OPTIONS.map((option) => (
+                    <option key={option.locale} value={option.locale}>
+                      {option.nativeName}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-muted-foreground">
+                  {t("general.languageDescription")}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {t("general.currentLanguage", {
+                    language: LOCALE_META[locale].nativeName
+                  })}
+                </p>
+              </div>
+
+              {generalSaveState === "saved" && (
+                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                   <CheckCircle className="h-3.5 w-3.5 text-emerald-500" />
-                  Saved
+                  {t("common.saved")}
                 </span>
               )}
-              {mcpSaveState === "error" && (
-                <span className="inline-flex items-center gap-1 text-red-600 dark:text-red-400">
-                  <AlertCircle className="h-3.5 w-3.5" />
-                  {mcpSaveError || "Failed to save MCP settings."}
-                </span>
+              {generalSaveState === "error" && (
+                <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
+                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span className="min-w-0 break-words">
+                    {generalError || t("general.saveError")}
+                  </span>
+                </div>
               )}
+            </section>
+          </div>
+        )}
+
+        {activeTab === "llm" && (
+          <div
+            role="tabpanel"
+            id="settings-panel-llm"
+            aria-labelledby="settings-tab-llm"
+            className="max-w-2xl">
+            <section className="space-y-4 rounded-xl border p-6">
+              <div className="flex items-center gap-2 text-sm font-medium">
+                <Bot className="h-4 w-4" />
+                {t("llm.sectionTitle")}
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="llm-provider">{t("llm.providerLabel")}</Label>
+                <ProviderSelect
+                  value={provider}
+                  onChange={handleProviderChange}
+                />
+              </div>
+
+              <div className="flex items-start gap-3 rounded-lg border bg-muted/20 p-3">
+                <ProviderLogo providerId={provider} size="lg" />
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-medium">
+                      {getProviderLabel(provider, t)}
+                    </span>
+                    {definition.recommended && <RecommendedBadge />}
+                    {definition.discount && <DiscountBadge />}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {t(definition.descriptionKey)}{" "}
+                    <a
+                      href={definition.docsUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline hover:text-foreground">
+                      {t("llm.providerDocs")}
+                    </a>
+                  </p>
+                </div>
+              </div>
+
+              <FormField
+                id="llm-api-key"
+                label={
+                  definition.keyOptional
+                    ? t("llm.apiKeyOptional")
+                    : t("llm.apiKeyLabel")
+                }
+                links={
+                  definition.apiKeyUrl
+                    ? [
+                        {
+                          href: definition.apiKeyUrl,
+                          label: t("llm.getApiKey", {
+                            provider: getProviderLabel(provider, t)
+                          })
+                        }
+                      ]
+                    : undefined
+                }>
+                <PasswordInput
+                  id="llm-api-key"
+                  value={draft.apiKey}
+                  placeholder={definition.keyPlaceholder}
+                  onChange={(value) => updateDraft({ apiKey: value })}
+                />
+              </FormField>
+
+              {definition.extraField === "baseUrl" && (
+                <FormField
+                  id="llm-base-url"
+                  label={t("llm.baseUrlLabel")}
+                  description={t("llm.baseUrlHelp")}>
+                  <Input
+                    id="llm-base-url"
+                    type="text"
+                    placeholder="https://example.com/v1/"
+                    value={draft.baseUrl || ""}
+                    onChange={(event) =>
+                      updateDraft({ baseUrl: event.target.value })
+                    }
+                  />
+                </FormField>
+              )}
+
+              {definition.extraField === "endpoint" && (
+                <FormField
+                  id="llm-endpoint"
+                  label={t("llm.azureEndpointLabel")}
+                  description={t("llm.azureEndpointHelp")}>
+                  <Input
+                    id="llm-endpoint"
+                    type="text"
+                    placeholder="https://your-resource.openai.azure.com"
+                    value={draft.endpoint || ""}
+                    onChange={(event) =>
+                      updateDraft({ endpoint: event.target.value })
+                    }
+                  />
+                </FormField>
+              )}
+
+              {definition.extraField === "region" && (
+                <FormField
+                  id="llm-region"
+                  label={t("llm.regionLabel")}
+                  description={t("llm.regionHelp")}>
+                  <Input
+                    id="llm-region"
+                    type="text"
+                    placeholder="us-east-1"
+                    value={draft.region || ""}
+                    onChange={(event) =>
+                      updateDraft({ region: event.target.value })
+                    }
+                  />
+                </FormField>
+              )}
+
+              <FormField
+                id="llm-model"
+                label={t("llm.modelLabel")}
+                description={
+                  definition.modelHelpKey
+                    ? t(definition.modelHelpKey)
+                    : t("llm.modelHelpDefault")
+                }>
+                <Input
+                  id="llm-model"
+                  type="text"
+                  placeholder={definition.modelPlaceholder}
+                  value={draft.model}
+                  onChange={(event) =>
+                    updateDraft({ model: event.target.value })
+                  }
+                />
+              </FormField>
+
+              {llmError && (
+                <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
+                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <div className="min-w-0 whitespace-pre-wrap break-words">
+                    {llmError}
+                  </div>
+                </div>
+              )}
+
+              <Button
+                type="button"
+                onClick={handleSaveLlm}
+                disabled={llmSaving}
+                className="w-full">
+                {llmSaving ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : llmSaved ? (
+                  <CheckCircle className="h-4 w-4" />
+                ) : null}
+                {llmSaved
+                  ? t("common.saved")
+                  : llmSaving
+                    ? t("common.saving")
+                    : t("common.save")}
+              </Button>
+            </section>
+          </div>
+        )}
+
+        {activeTab === "mcp" && (
+          <div
+            role="tabpanel"
+            id="settings-panel-mcp"
+            aria-labelledby="settings-tab-mcp"
+            className="space-y-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="flex items-center gap-2 text-sm font-medium">
+                    <Wrench className="h-4 w-4" />
+                    {t("mcp.heading")}
+                  </span>
+                  {mcpSaveState === "saved" && (
+                    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                      <CheckCircle className="h-3.5 w-3.5 text-emerald-500" />
+                      {t("common.saved")}
+                    </span>
+                  )}
+                  {mcpSaveState === "error" && (
+                    <span className="inline-flex items-center gap-1 text-xs text-red-600 dark:text-red-400">
+                      <AlertCircle className="h-3.5 w-3.5" />
+                      {mcpSaveError || t("mcp.saveError")}
+                    </span>
+                  )}
+                </div>
+                <p className="max-w-3xl text-xs text-muted-foreground">
+                  {t("mcp.description")}
+                </p>
+              </div>
+              <Button type="button" variant="outline" onClick={handleAddServer}>
+                <Plus className="h-4 w-4" />
+                {t("mcp.addServer")}
+              </Button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {mcpSettings.servers.map((server) => (
+                <McpServerTile
+                  key={server.id}
+                  server={server}
+                  connection={connections[server.id]}
+                  errors={serverErrors[server.id] || []}
+                  onToggle={(enabled) => handleToggleServer(server, enabled)}
+                  onRefresh={() => void connectServer(server)}
+                  onConfigure={() => openEditor(server)}
+                />
+              ))}
             </div>
           </div>
+        )}
 
-          <p className="text-xs text-muted-foreground">
-            Connect remote MCP servers over Streamable HTTP. Enabling a server
-            authorizes the assistant to call all of its tools without
-            per-call confirmation. Changes save automatically.
-          </p>
-
-          <div className="space-y-4">
-            {mcpSettings.servers.map((server) => (
-              <McpServerCard
-                key={server.id}
-                server={server}
-                connection={connections[server.id]}
-                errors={serverErrors[server.id] || []}
-                confirmingDelete={confirmDeleteId === server.id}
-                onToggle={(enabled) => handleToggleServer(server, enabled)}
-                onApiKeyChange={(value) =>
-                  updateServerConfig(server.id, (current) =>
-                    current.kind === "builtin-tavily"
-                      ? { ...current, apiKey: value }
-                      : current
-                  )
-                }
-                onRemoteChange={(patch) =>
-                  updateServerConfig(server.id, (current) =>
-                    current.kind === "remote"
-                      ? { ...current, ...patch }
-                      : current
-                  )
-                }
-                onRefresh={() => void connectServer(server)}
-                onRequestDelete={() => setConfirmDeleteId(server.id)}
-                onCancelDelete={() => setConfirmDeleteId(null)}
-                onConfirmDelete={() => handleDeleteServer(server.id)}
-              />
-            ))}
-          </div>
-
-          <Button
-            type="button"
-            variant="outline"
-            onClick={handleAddServer}
-            className="w-full">
-            <Plus className="h-4 w-4" />
-            Add MCP server
-          </Button>
-        </section>
+        {editorDraft && editingServerId && (
+          <McpServerEditor
+            server={editorDraft}
+            savedServer={editorSavedServer}
+            dirty={editorDirty}
+            connection={connections[editingServerId]}
+            verificationTools={
+              editorVerification &&
+              editorVerification.serverId === editorDraft.id
+                ? editorVerification.tools
+                : undefined
+            }
+            errors={editorDirty ? [] : serverErrors[editingServerId] || []}
+            submitError={editorSubmitError}
+            verifying={editorConfirming}
+            confirmingDelete={confirmDeleteId === editingServerId}
+            onClose={closeEditor}
+            onToggle={(enabled) =>
+              updateEditorDraft((current) => ({
+                ...current,
+                enabled
+              }))
+            }
+            onApiKeyChange={(value) =>
+              updateEditorDraft((current) =>
+                current.kind === "remote"
+                  ? current
+                  : { ...current, apiKey: value }
+              )
+            }
+            onRemoteChange={(patch) =>
+              updateEditorDraft((current) =>
+                current.kind === "remote" ? { ...current, ...patch } : current
+              )
+            }
+            onConfirm={() => void handleConfirmEditor()}
+            onRefreshSaved={() => {
+              if (editorSavedServer) void connectServer(editorSavedServer)
+            }}
+            onRequestDelete={() => setConfirmDeleteId(editingServerId)}
+            onCancelDelete={() => setConfirmDeleteId(null)}
+            onConfirmDelete={() => handleDeleteServer(editingServerId)}
+          />
+        )}
       </div>
-    </div>
+    </I18nProvider>
   )
 }
 

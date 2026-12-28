@@ -148,7 +148,8 @@ const th = {
   "sidepanel.heroTitle": "สวัสดี! มีอะไรให้ช่วยไหม",
   "sidepanel.heroDescription":
     "ถามเกี่ยวกับหน้าที่คุณกำลังอ่าน แนบไฟล์ หรือเลือกข้อความเพื่อใช้เป็นบริบท",
-  "sidepanel.providerNotConfigured": "{provider} ยังกำหนดค่าไม่ครบ: {errors}",
+  "sidepanel.providerNotConfigured":
+    "กรุณากรอกการตั้งค่าที่จำเป็นเพื่อเริ่มสนทนา",
   "sidepanel.configureProvider": "กำหนดค่า {provider} ก่อนส่งข้อความ {errors}",
   "sidepanel.readPage": "อ่านหน้า",
   "sidepanel.readCurrentPageTitle": "อ่านหน้าปัจจุบันเป็นบริบท",
@@ -219,7 +220,32 @@ const th = {
   "sidepanel.noConversations": "ยังไม่มีบทสนทนาที่บันทึกไว้",
   "sidepanel.queuedHeading": "อยู่ในคิว ({count}) · จะส่งหลังคำตอบนี้",
   "sidepanel.removeQueuedTitle": "ลบข้อความออกจากคิว",
-  "llm.discount": "ส่วนลด"
+  "llm.discount": "ส่วนลด",
+  "general.shortcutsDescription":
+    "เปิดการตั้งค่าทางลัดของ Chrome เพื่อปรับแต่งแป้นพิมพ์ลัดของส่วนขยายนี้",
+  "general.shortcutsOpen": "เปิดการตั้งค่าทางลัด",
+  "sidepanel.setupProviderSupport":
+    "รองรับ OpenRouter, OpenAI, Anthropic, Gemini และผู้ให้บริการ LLM ยอดนิยมอื่น ๆ",
+  "mcp.modellixApiKeyLabel": "คีย์ API ของ Modellix",
+  "mcp.modellixKeyHelp":
+    "คีย์ API ของ Modellix จะถูกส่งเป็น Bearer token สร้างได้ในคอนโซล Modellix",
+  "mcp.modellixKeyPlaceholder": "mdlx-...",
+  "mcp.mediaGenerationDocs": "เอกสาร MCP ของ Media Generation",
+  "mcp.decisionMakerDocs": "เอกสาร MCP ของ Decision",
+  "validation.modellixKeyRequired": "ต้องใช้คีย์ API ของ Modellix",
+  "mcp.tavilyDescription": "ค้นหาเว็บ ดึงเนื้อหา ทำแผนที่ และครอว์ลด้วย Tavily",
+  "mcp.exaDescription": "ค้นหาเว็บ ดึงหน้าเว็บ และเอเจนต์วิจัยด้วย Exa",
+  "mcp.deepseekToolsDescription":
+    "ค้นหา ดึงหน้าเว็บ และทำ OCR ด้วยเครื่องมือในตัวของ DeepSeek",
+  "mcp.mediaGenerationDescription":
+    "สร้างและติดตามงานภาพ วิดีโอ และเสียงด้วย Modellix",
+  "mcp.decisionMakerDescription":
+    "เรียกใช้โมเดล Modellix Decision System One จากแชท",
+  "mcp.docsDescription": "ค้นหาและอ่านเอกสารของ Modellix",
+  "mcp.serverDescriptionLabel": "คำอธิบาย",
+  "mcp.serverDescriptionPlaceholder": "เซิร์ฟเวอร์นี้ใช้ทำอะไร?",
+  "sidepanel.copyImage": "คัดลอกรูปภาพ",
+  "sidepanel.downloadImage": "ดาวน์โหลดรูปภาพ"
 } satisfies Record<TranslationKey, string>
 
 export default th

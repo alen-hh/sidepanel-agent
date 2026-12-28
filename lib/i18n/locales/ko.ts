@@ -148,7 +148,7 @@ const ko = {
   "sidepanel.heroDescription":
     "읽고 있는 페이지에 대해 질문하거나 파일을 첨부하거나 텍스트를 선택해 컨텍스트로 추가할 수 있습니다.",
   "sidepanel.providerNotConfigured":
-    "{provider}이(가) 완전히 구성되지 않았습니다: {errors}",
+    "필수 설정을 완료하면 대화를 시작할 수 있습니다",
   "sidepanel.configureProvider":
     "메시지를 보내기 전에 {provider}을(를) 구성하세요. {errors}",
   "sidepanel.readPage": "페이지 읽기",
@@ -223,7 +223,32 @@ const ko = {
   "sidepanel.noConversations": "저장된 대화가 아직 없습니다",
   "sidepanel.queuedHeading": "대기 중 ({count}) · 이 답장이 끝나면 전송",
   "sidepanel.removeQueuedTitle": "대기 중인 메시지 제거",
-  "llm.discount": "할인"
+  "llm.discount": "할인",
+  "general.shortcutsDescription":
+    "Chrome 단축키 설정을 열어 이 확장 프로그램의 키보드 단축키를 사용자 지정합니다.",
+  "general.shortcutsOpen": "단축키 설정 열기",
+  "sidepanel.setupProviderSupport":
+    "OpenRouter, OpenAI, Anthropic, Gemini 등 주요 LLM 제공업체를 지원합니다.",
+  "mcp.modellixApiKeyLabel": "Modellix API 키",
+  "mcp.modellixKeyHelp":
+    "Modellix API 키는 Bearer 토큰으로 전송됩니다. Modellix 콘솔에서 생성하세요.",
+  "mcp.modellixKeyPlaceholder": "mdlx-...",
+  "mcp.mediaGenerationDocs": "Media Generation MCP 문서",
+  "mcp.decisionMakerDocs": "Decision MCP 문서",
+  "validation.modellixKeyRequired": "Modellix API 키가 필요합니다.",
+  "mcp.tavilyDescription": "Tavily 기반 웹 검색, 콘텐츠 추출, 맵, 크롤링.",
+  "mcp.exaDescription": "Exa 기반 웹 검색, 페이지 가져오기, 리서치 에이전트.",
+  "mcp.deepseekToolsDescription":
+    "DeepSeek 내장 도구로 검색, 페이지 가져오기, OCR 실행.",
+  "mcp.mediaGenerationDescription":
+    "Modellix로 이미지, 비디오, 오디오 작업 생성 및 추적.",
+  "mcp.decisionMakerDescription":
+    "채팅에서 Modellix Decision System One 모델 호출.",
+  "mcp.docsDescription": "Modellix 문서 검색 및 읽기.",
+  "mcp.serverDescriptionLabel": "설명",
+  "mcp.serverDescriptionPlaceholder": "이 서버는 무엇에 쓰나요?",
+  "sidepanel.copyImage": "이미지 복사",
+  "sidepanel.downloadImage": "이미지 다운로드"
 } satisfies Record<TranslationKey, string>
 
 export default ko

@@ -144,7 +144,7 @@ const zhHant = {
   "sidepanel.heroTitle": "你好！有什麼可以幫你？",
   "sidepanel.heroDescription":
     "可以詢問你正在閱讀的頁面、附加檔案，或選取文字作為內容脈絡。",
-  "sidepanel.providerNotConfigured": "{provider} 尚未完整設定：{errors}",
+  "sidepanel.providerNotConfigured": "補齊必要設定後即可開始對話",
   "sidepanel.configureProvider": "傳送訊息前請先設定 {provider}。{errors}",
   "sidepanel.readPage": "讀取頁面",
   "sidepanel.readCurrentPageTitle": "讀取目前頁面作為內容脈絡",
@@ -211,7 +211,33 @@ const zhHant = {
   "sidepanel.noConversations": "還沒有儲存的對話",
   "sidepanel.queuedHeading": "排隊中 ({count}) · 目前回覆結束後自動傳送",
   "sidepanel.removeQueuedTitle": "移除排隊訊息",
-  "llm.discount": "折扣"
+  "llm.discount": "折扣",
+  "general.shortcutsDescription":
+    "開啟 Chrome 的快速鍵設定，自訂此擴充功能的鍵盤快速鍵。",
+  "general.shortcutsOpen": "開啟快速鍵設定",
+  "sidepanel.setupProviderSupport":
+    "支援 OpenRouter、OpenAI、Anthropic、Gemini 等主流 LLM 供應商。",
+  "mcp.modellixApiKeyLabel": "Modellix API 金鑰",
+  "mcp.modellixKeyHelp":
+    "Modellix API 金鑰會以 Bearer 權杖傳送，可在 Modellix 控制台建立。",
+  "mcp.modellixKeyPlaceholder": "mdlx-...",
+  "mcp.mediaGenerationDocs": "Media Generation MCP 文件",
+  "mcp.decisionMakerDocs": "Decision MCP 文件",
+  "validation.modellixKeyRequired": "需要填寫 Modellix API 金鑰。",
+  "mcp.tavilyDescription":
+    "以 Tavily 驅動的網頁搜尋、內容擷取、網站地圖與資料抓取。",
+  "mcp.exaDescription": "以 Exa 驅動的網頁搜尋、頁面抓取與研究代理。",
+  "mcp.deepseekToolsDescription":
+    "使用 DeepSeek 內建工具搜尋、抓取網頁並執行 OCR。",
+  "mcp.mediaGenerationDescription":
+    "使用 Modellix 產生並追蹤圖片、影片與音訊任務。",
+  "mcp.decisionMakerDescription":
+    "在對話中呼叫 Modellix Decision System One 模型。",
+  "mcp.docsDescription": "搜尋並閱讀 Modellix 文件。",
+  "mcp.serverDescriptionLabel": "簡介",
+  "mcp.serverDescriptionPlaceholder": "這個伺服器用來做什麼？",
+  "sidepanel.copyImage": "複製圖片",
+  "sidepanel.downloadImage": "下載圖片"
 } satisfies Record<TranslationKey, string>
 
 export default zhHant

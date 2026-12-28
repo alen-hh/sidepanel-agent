@@ -156,7 +156,7 @@ const de = {
   "sidepanel.heroDescription":
     "Fragen Sie zu der Seite, die Sie lesen, hängen Sie eine Datei an oder wählen Sie Text als Kontext aus.",
   "sidepanel.providerNotConfigured":
-    "{provider} ist nicht vollständig konfiguriert: {errors}",
+    "Erforderliche Einstellungen ausfüllen, um den Chat zu starten",
   "sidepanel.configureProvider":
     "Konfigurieren Sie {provider}, bevor Sie eine Nachricht senden. {errors}",
   "sidepanel.readPage": "Seite lesen",
@@ -238,7 +238,34 @@ const de = {
   "sidepanel.queuedHeading":
     "In Warteschlange ({count}) · wird nach dieser Antwort gesendet",
   "sidepanel.removeQueuedTitle": "Nachricht aus der Warteschlange entfernen",
-  "llm.discount": "Rabatt"
+  "llm.discount": "Rabatt",
+  "general.shortcutsDescription":
+    "Öffnen Sie die Tastenkürzel-Einstellungen von Chrome, um die Tastenkürzel für diese Erweiterung anzupassen.",
+  "general.shortcutsOpen": "Tastenkürzel-Einstellungen öffnen",
+  "sidepanel.setupProviderSupport":
+    "Unterstützt OpenRouter, OpenAI, Anthropic, Gemini und weitere gängige LLM-Anbieter.",
+  "mcp.modellixApiKeyLabel": "Modellix-API-Schlüssel",
+  "mcp.modellixKeyHelp":
+    "Ihr Modellix-API-Schlüssel wird als Bearer-Token gesendet. Erstellen Sie einen in der Modellix-Konsole.",
+  "mcp.modellixKeyPlaceholder": "mdlx-...",
+  "mcp.mediaGenerationDocs": "Media Generation MCP-Dokumentation",
+  "mcp.decisionMakerDocs": "Decision MCP-Dokumentation",
+  "validation.modellixKeyRequired":
+    "Ein Modellix-API-Schlüssel ist erforderlich.",
+  "mcp.tavilyDescription":
+    "Websuche, Inhaltsextraktion, Mapping und Crawling mit Tavily.",
+  "mcp.exaDescription": "Websuche, Seitenabruf und Research-Agenten mit Exa.",
+  "mcp.deepseekToolsDescription":
+    "Suchen, Seiten abrufen und OCR mit den integrierten DeepSeek-Tools.",
+  "mcp.mediaGenerationDescription":
+    "Bild-, Video- und Audio-Aufgaben mit Modellix erstellen und verfolgen.",
+  "mcp.decisionMakerDescription":
+    "Modellix Decision System One-Modelle aus dem Chat aufrufen.",
+  "mcp.docsDescription": "Modellix-Dokumentation durchsuchen und lesen.",
+  "mcp.serverDescriptionLabel": "Beschreibung",
+  "mcp.serverDescriptionPlaceholder": "Wofür ist dieser Server?",
+  "sidepanel.copyImage": "Bild kopieren",
+  "sidepanel.downloadImage": "Bild herunterladen"
 } satisfies Record<TranslationKey, string>
 
 export default de

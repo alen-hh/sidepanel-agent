@@ -33,7 +33,9 @@ import { resolveLocale, type Translator } from "@/lib/i18n"
 import { I18nProvider, useI18n, useTranslator } from "@/lib/i18n/react"
 import { createLlmClient } from "@/lib/llm/client"
 import {
+  buildProviderBaseUrl,
   getProviderLabel,
+  PROVIDERS,
   validateProviderConfig,
   type ProviderConfig
 } from "@/lib/llm/providers"
@@ -53,7 +55,6 @@ import {
   Bot,
   Brain,
   Check,
-  Command,
   Copy,
   FileText,
   Film,
@@ -85,6 +86,7 @@ import {
   type ChangeEvent,
   type ClipboardEvent,
   type KeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent
 } from "react"
 
@@ -177,6 +179,48 @@ function getProviderConfigErrors(settings: AppSettings, t: Translator) {
   )
 }
 
+function getProviderSetupItems(settings: AppSettings, t: Translator) {
+  const providerId = settings.llm.provider
+  const provider = PROVIDERS[providerId]
+  const config = getProviderConfig(settings)
+  const items: { id: string; label: string; done: boolean }[] = [
+    {
+      id: "model",
+      label: t("llm.modelLabel"),
+      done: config.model.trim().length > 0
+    }
+  ]
+
+  if (!provider.keyOptional) {
+    items.push({
+      id: "apiKey",
+      label: t("llm.apiKeyLabel"),
+      done: config.apiKey.trim().length > 0
+    })
+  }
+
+  if (provider.extraField) {
+    let endpointDone = true
+    try {
+      buildProviderBaseUrl(providerId, config, t)
+    } catch {
+      endpointDone = false
+    }
+    items.push({
+      id: "endpoint",
+      label:
+        provider.extraField === "baseUrl"
+          ? t("llm.baseUrlLabel")
+          : provider.extraField === "endpoint"
+            ? t("llm.azureEndpointLabel")
+            : t("llm.regionLabel"),
+      done: endpointDone
+    })
+  }
+
+  return items
+}
+
 function toPromptUserMessage(message: Message): PromptUserMessage {
   const context = message.promptContext
   return {
@@ -225,7 +269,84 @@ function AttachmentIcon({
   return <FileText className={className} />
 }
 
+const IMAGE_COPY_ICON =
+  '<svg class="markdown-image-action-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>'
+const IMAGE_CHECK_ICON =
+  '<svg class="markdown-image-action-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>'
+const IMAGE_DOWNLOAD_ICON =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>'
+const IMAGE_MIME_EXTENSIONS: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+  "image/gif": "gif",
+  "image/svg+xml": "svg"
+}
+
+async function fetchImageBlob(src: string) {
+  const response = await fetch(src)
+  if (!response.ok) {
+    throw new Error(`Failed to load image: HTTP ${response.status}`)
+  }
+  return response.blob()
+}
+
+async function convertImageBlobToPng(blob: Blob) {
+  const url = URL.createObjectURL(blob)
+  try {
+    const image = new Image()
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve()
+      image.onerror = () => reject(new Error("Failed to decode image."))
+      image.src = url
+    })
+    const canvas = document.createElement("canvas")
+    canvas.width = image.naturalWidth || image.width
+    canvas.height = image.naturalHeight || image.height
+    const context = canvas.getContext("2d")
+    if (!context) throw new Error("Canvas is not supported.")
+    context.drawImage(image, 0, 0)
+    return await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((result) => {
+        if (result) resolve(result)
+        else reject(new Error("Failed to encode image."))
+      }, "image/png")
+    })
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
+function getImageFilename(src: string, mimeType: string) {
+  const extension = IMAGE_MIME_EXTENSIONS[mimeType.toLowerCase()] || "png"
+  if (!src.startsWith("data:")) {
+    try {
+      const url = new URL(src)
+      const basename = decodeURIComponent(
+        url.pathname.split("/").filter(Boolean).pop() || ""
+      )
+      if (/^[^/]+\.[a-z0-9]{2,5}$/i.test(basename)) return basename
+    } catch {
+      // Fall through to a generated filename.
+    }
+  }
+  return `image-${Date.now()}.${extension}`
+}
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement("a")
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 function RenderedMarkdown({ content }: { content: string }) {
+  const { t } = useI18n()
+  const containerRef = useRef<HTMLDivElement>(null)
   const html = useMemo(() => {
     try {
       return marked.parse(content) as string
@@ -234,11 +355,86 @@ function RenderedMarkdown({ content }: { content: string }) {
     }
   }, [content])
 
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container || !html) return
+    const copyTitle = t("sidepanel.copyImage")
+    const downloadTitle = t("sidepanel.downloadImage")
+    const images = Array.from(container.querySelectorAll("img"))
+    for (const image of images) {
+      if (image.closest(".markdown-image-wrap")) continue
+      const wrapper = document.createElement("span")
+      wrapper.className = "markdown-image-wrap"
+      image.replaceWith(wrapper)
+      wrapper.appendChild(image)
+
+      const actions = document.createElement("span")
+      actions.className = "markdown-image-actions"
+
+      const copyButton = document.createElement("button")
+      copyButton.type = "button"
+      copyButton.className = "markdown-image-action"
+      copyButton.dataset.imageAction = "copy"
+      copyButton.title = copyTitle
+      copyButton.setAttribute("aria-label", copyTitle)
+      copyButton.innerHTML = IMAGE_COPY_ICON + IMAGE_CHECK_ICON
+
+      const downloadButton = document.createElement("button")
+      downloadButton.type = "button"
+      downloadButton.className = "markdown-image-action"
+      downloadButton.dataset.imageAction = "download"
+      downloadButton.title = downloadTitle
+      downloadButton.setAttribute("aria-label", downloadTitle)
+      downloadButton.innerHTML = IMAGE_DOWNLOAD_ICON
+
+      actions.append(copyButton, downloadButton)
+      wrapper.appendChild(actions)
+    }
+  }, [html, t])
+
+  const handleImageAction = useCallback(
+    async (event: ReactMouseEvent<HTMLDivElement>) => {
+      const target = event.target as HTMLElement | null
+      const button = target?.closest<HTMLButtonElement>("[data-image-action]")
+      if (!button) return
+      event.preventDefault()
+      event.stopPropagation()
+      const image = button.closest(".markdown-image-wrap")?.querySelector("img")
+      const src = image?.currentSrc || image?.getAttribute("src")
+      if (!src) return
+      try {
+        const blob = await fetchImageBlob(src)
+        if (button.dataset.imageAction === "copy") {
+          const pngBlob =
+            blob.type === "image/png" ? blob : await convertImageBlobToPng(blob)
+          await navigator.clipboard.write([
+            new ClipboardItem({ "image/png": pngBlob })
+          ])
+          button.dataset.state = "copied"
+          window.setTimeout(() => {
+            delete button.dataset.state
+          }, 1500)
+        } else if (button.dataset.imageAction === "download") {
+          downloadBlob(blob, getImageFilename(src, blob.type))
+        }
+      } catch (error) {
+        console.error("Failed to handle image action:", error)
+      }
+    },
+    []
+  )
+
   if (!html) {
     return <div className="whitespace-pre-wrap">{content}</div>
   }
 
-  return <div dangerouslySetInnerHTML={{ __html: html }} />
+  return (
+    <div
+      ref={containerRef}
+      onClick={(event) => void handleImageAction(event)}
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  )
 }
 
 function CopyButton({ text }: { text: string }) {
@@ -1393,6 +1589,7 @@ function SidePanelChat() {
   const providerLabel = getProviderLabel(appSettings.llm.provider, t)
   const providerConfig = getProviderConfig(appSettings)
   const configErrors = getProviderConfigErrors(appSettings, t)
+  const setupItems = getProviderSetupItems(appSettings, t)
   const modelLabel = providerConfig.model || t("common.notConfigured")
 
   return (
@@ -1419,29 +1616,20 @@ function SidePanelChat() {
             <Button
               variant="ghost"
               size="icon"
+              onClick={() => chrome.runtime.openOptionsPage()}
+              className="h-8 w-8 text-muted-foreground hover:text-foreground"
+              title={t("sidepanel.settingsTitle")}
+              aria-label={t("sidepanel.settingsTitle")}>
+              <Settings className="h-4 w-4" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
               onClick={() => setHistoryOpen((current) => !current)}
               className="h-8 w-8 text-muted-foreground hover:text-foreground"
               title={t("sidepanel.conversationsTitle")}
               aria-label={t("sidepanel.conversationsTitle")}>
               <History className="h-4 w-4" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() =>
-                chrome.tabs.create({ url: "chrome://extensions/shortcuts" })
-              }
-              className="h-8 w-8 text-muted-foreground hover:text-foreground"
-              title={t("sidepanel.keyboardShortcutsTitle")}>
-              <Command className="h-4 w-4" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => chrome.runtime.openOptionsPage()}
-              className="h-8 w-8 text-muted-foreground hover:text-foreground"
-              title={t("sidepanel.settingsTitle")}>
-              <Settings className="h-4 w-4" />
             </Button>
             <Button
               variant="ghost"
@@ -1571,16 +1759,42 @@ function SidePanelChat() {
               </p>
 
               {settingsLoaded && configErrors.length > 0 && (
-                <div className="mt-6 w-full max-w-[290px] space-y-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-start text-xs dark:border-amber-800 dark:bg-amber-950">
+                <div className="mt-6 w-full max-w-[290px] space-y-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-start text-xs dark:border-amber-800 dark:bg-amber-950">
                   <div className="flex items-start gap-2 text-amber-700 dark:text-amber-300">
                     <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                    <span>
-                      {t("sidepanel.providerNotConfigured", {
-                        provider: providerLabel,
-                        errors: configErrors.join(" ")
-                      })}
+                    <span className="font-medium">
+                      {t("sidepanel.providerNotConfigured")}
                     </span>
                   </div>
+                  <p className="text-[11px] leading-relaxed text-amber-700/80 dark:text-amber-300/80">
+                    {t("sidepanel.setupProviderSupport")}
+                  </p>
+                  <ul className="space-y-1.5">
+                    {setupItems.map((item) => (
+                      <li
+                        key={item.id}
+                        className={
+                          "flex items-center gap-2 rounded-md px-2.5 py-1.5 " +
+                          (item.done
+                            ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                            : "bg-background/70 text-amber-800 dark:text-amber-200")
+                        }>
+                        {item.done ? (
+                          <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white">
+                            <Check className="h-3 w-3" />
+                          </span>
+                        ) : (
+                          <span className="h-4 w-4 shrink-0 rounded-full border border-dashed border-amber-500" />
+                        )}
+                        <span className="flex-1 font-medium">{item.label}</span>
+                        {!item.done && (
+                          <span className="text-[11px] opacity-70">
+                            {t("common.notConfigured")}
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
                   <Button
                     variant="outline"
                     size="sm"

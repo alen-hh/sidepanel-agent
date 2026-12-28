@@ -148,7 +148,7 @@ const vi = {
   "sidepanel.heroDescription":
     "Hỏi về trang bạn đang đọc, đính kèm tệp hoặc chọn văn bản để đưa vào ngữ cảnh.",
   "sidepanel.providerNotConfigured":
-    "{provider} chưa được cấu hình đầy đủ: {errors}",
+    "Hoàn tất các cài đặt bắt buộc để bắt đầu trò chuyện",
   "sidepanel.configureProvider":
     "Cấu hình {provider} trước khi gửi tin nhắn. {errors}",
   "sidepanel.readPage": "Đọc trang",
@@ -224,7 +224,34 @@ const vi = {
   "sidepanel.queuedHeading":
     "Đang xếp hàng ({count}) · sẽ gửi sau câu trả lời này",
   "sidepanel.removeQueuedTitle": "Xóa tin nhắn khỏi hàng đợi",
-  "llm.discount": "Giảm giá"
+  "llm.discount": "Giảm giá",
+  "general.shortcutsDescription":
+    "Mở cài đặt phím tắt của Chrome để tùy chỉnh phím tắt bàn phím cho tiện ích này.",
+  "general.shortcutsOpen": "Mở cài đặt phím tắt",
+  "sidepanel.setupProviderSupport":
+    "Hỗ trợ OpenRouter, OpenAI, Anthropic, Gemini và các nhà cung cấp LLM phổ biến khác.",
+  "mcp.modellixApiKeyLabel": "Khóa API Modellix",
+  "mcp.modellixKeyHelp":
+    "Khóa API Modellix của bạn được gửi dưới dạng token Bearer. Tạo khóa trong bảng điều khiển Modellix.",
+  "mcp.modellixKeyPlaceholder": "mdlx-...",
+  "mcp.mediaGenerationDocs": "Tài liệu MCP Media Generation",
+  "mcp.decisionMakerDocs": "Tài liệu MCP Decision",
+  "validation.modellixKeyRequired": "Cần có khóa API Modellix.",
+  "mcp.tavilyDescription":
+    "Tìm kiếm web, trích xuất, lập bản đồ và thu thập dữ liệu với Tavily.",
+  "mcp.exaDescription":
+    "Tìm kiếm web, tải trang và các agent nghiên cứu với Exa.",
+  "mcp.deepseekToolsDescription":
+    "Tìm kiếm, tải trang và OCR bằng công cụ tích hợp của DeepSeek.",
+  "mcp.mediaGenerationDescription":
+    "Tạo và theo dõi tác vụ hình ảnh, video và âm thanh với Modellix.",
+  "mcp.decisionMakerDescription":
+    "Gọi mô hình Modellix Decision System One từ cuộc trò chuyện.",
+  "mcp.docsDescription": "Tìm kiếm và đọc tài liệu Modellix.",
+  "mcp.serverDescriptionLabel": "Mô tả",
+  "mcp.serverDescriptionPlaceholder": "Máy chủ này dùng để làm gì?",
+  "sidepanel.copyImage": "Sao chép ảnh",
+  "sidepanel.downloadImage": "Tải ảnh xuống"
 } satisfies Record<TranslationKey, string>
 
 export default vi

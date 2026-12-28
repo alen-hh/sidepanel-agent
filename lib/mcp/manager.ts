@@ -1,9 +1,6 @@
 import { BuiltinMcpClient } from "@/lib/mcp/builtin/client"
 import { McpClient } from "@/lib/mcp/client"
-import {
-  describeMcpError,
-  getMcpServerName
-} from "@/lib/mcp/servers"
+import { describeMcpError, getMcpServerName } from "@/lib/mcp/servers"
 import type {
   McpServerConfig,
   McpTool,
@@ -54,7 +51,9 @@ function fingerprintConfig(config: McpServerConfig) {
     return JSON.stringify({
       kind: config.kind,
       providerId:
-        config.kind === "builtin-local" ? config.providerId : undefined,
+        config.kind === "builtin-local" || config.kind === "builtin-remote"
+          ? config.providerId
+          : undefined,
       apiKey: config.apiKey
     })
   }
@@ -162,9 +161,10 @@ export class McpManager {
     }
   }
 
-  async discoverEnabled(
-    options?: { force?: boolean; signal?: AbortSignal }
-  ): Promise<McpDiscoveryResult> {
+  async discoverEnabled(options?: {
+    force?: boolean
+    signal?: AbortSignal
+  }): Promise<McpDiscoveryResult> {
     const enabled = this.configs.filter((config) => config.enabled)
     const outcomes = await Promise.all(
       enabled.map(async (config) => {
@@ -215,6 +215,8 @@ export class McpManager {
   async closeAll() {
     const entries = Array.from(this.entries.values())
     this.entries.clear()
-    await Promise.all(entries.map((entry) => entry.client.close().catch(() => {})))
+    await Promise.all(
+      entries.map((entry) => entry.client.close().catch(() => {}))
+    )
   }
 }

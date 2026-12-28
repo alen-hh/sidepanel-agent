@@ -155,7 +155,7 @@ const es = {
   "sidepanel.heroDescription":
     "Pregunta sobre la página que estás leyendo, adjunta un archivo o selecciona texto para incluirlo como contexto.",
   "sidepanel.providerNotConfigured":
-    "{provider} no está completamente configurado: {errors}",
+    "Completa los ajustes necesarios para empezar a chatear",
   "sidepanel.configureProvider":
     "Configura {provider} antes de enviar un mensaje. {errors}",
   "sidepanel.readPage": "Leer página",
@@ -238,7 +238,34 @@ const es = {
   "sidepanel.queuedHeading":
     "En cola ({count}) · se envía al terminar esta respuesta",
   "sidepanel.removeQueuedTitle": "Quitar mensaje en cola",
-  "llm.discount": "Descuento"
+  "llm.discount": "Descuento",
+  "general.shortcutsDescription":
+    "Abre la configuración de atajos de Chrome para personalizar los atajos de teclado de esta extensión.",
+  "general.shortcutsOpen": "Abrir configuración de atajos",
+  "sidepanel.setupProviderSupport":
+    "Compatible con OpenRouter, OpenAI, Anthropic, Gemini y otros proveedores de LLM populares.",
+  "mcp.modellixApiKeyLabel": "Clave API de Modellix",
+  "mcp.modellixKeyHelp":
+    "Tu clave API de Modellix se envía como token Bearer. Créala en la consola de Modellix.",
+  "mcp.modellixKeyPlaceholder": "mdlx-...",
+  "mcp.mediaGenerationDocs": "Documentación del MCP de Media Generation",
+  "mcp.decisionMakerDocs": "Documentación del MCP de Decision",
+  "validation.modellixKeyRequired": "Se requiere una clave API de Modellix.",
+  "mcp.tavilyDescription":
+    "Búsqueda web, extracción, mapeo y rastreo con Tavily.",
+  "mcp.exaDescription":
+    "Búsqueda web, obtención de páginas y agentes de investigación con Exa.",
+  "mcp.deepseekToolsDescription":
+    "Busca, obtén páginas y ejecuta OCR con las herramientas integradas de DeepSeek.",
+  "mcp.mediaGenerationDescription":
+    "Genera y sigue tareas de imagen, vídeo y audio con Modellix.",
+  "mcp.decisionMakerDescription":
+    "Llama a modelos Modellix Decision System One desde el chat.",
+  "mcp.docsDescription": "Busca y lee la documentación de Modellix.",
+  "mcp.serverDescriptionLabel": "Descripción",
+  "mcp.serverDescriptionPlaceholder": "¿Para qué sirve este servidor?",
+  "sidepanel.copyImage": "Copiar imagen",
+  "sidepanel.downloadImage": "Descargar imagen"
 } satisfies Record<TranslationKey, string>
 
 export default es

@@ -155,7 +155,7 @@ const pt = {
   "sidepanel.heroDescription":
     "Pergunte sobre a página que está lendo, anexe um arquivo ou selecione texto para incluir como contexto.",
   "sidepanel.providerNotConfigured":
-    "{provider} não está totalmente configurado: {errors}",
+    "Complete as configurações necessárias para começar a conversar",
   "sidepanel.configureProvider":
     "Configure {provider} antes de enviar uma mensagem. {errors}",
   "sidepanel.readPage": "Ler página",
@@ -238,7 +238,35 @@ const pt = {
   "sidepanel.noConversations": "Nenhuma conversa salva ainda",
   "sidepanel.queuedHeading": "Na fila ({count}) · enviada após esta resposta",
   "sidepanel.removeQueuedTitle": "Remover mensagem da fila",
-  "llm.discount": "Desconto"
+  "llm.discount": "Desconto",
+  "general.shortcutsDescription":
+    "Abra as configurações de atalhos do Chrome para personalizar os atalhos de teclado desta extensão.",
+  "general.shortcutsOpen": "Abrir configurações de atalhos",
+  "sidepanel.setupProviderSupport":
+    "Compatível com OpenRouter, OpenAI, Anthropic, Gemini e outros provedores de LLM populares.",
+  "mcp.modellixApiKeyLabel": "Chave de API da Modellix",
+  "mcp.modellixKeyHelp":
+    "Sua chave de API da Modellix é enviada como token Bearer. Crie uma no console da Modellix.",
+  "mcp.modellixKeyPlaceholder": "mdlx-...",
+  "mcp.mediaGenerationDocs": "Documentação do MCP Media Generation",
+  "mcp.decisionMakerDocs": "Documentação do MCP Decision",
+  "validation.modellixKeyRequired":
+    "Uma chave de API da Modellix é obrigatória.",
+  "mcp.tavilyDescription":
+    "Pesquisa na web, extração, mapeamento e rastreamento com Tavily.",
+  "mcp.exaDescription":
+    "Pesquisa na web, busca de páginas e agentes de pesquisa com Exa.",
+  "mcp.deepseekToolsDescription":
+    "Pesquise, busque páginas e faça OCR com as ferramentas integradas da DeepSeek.",
+  "mcp.mediaGenerationDescription":
+    "Gere e acompanhe tarefas de imagem, vídeo e áudio com Modellix.",
+  "mcp.decisionMakerDescription":
+    "Chame modelos Modellix Decision System One pelo chat.",
+  "mcp.docsDescription": "Pesquise e leia a documentação da Modellix.",
+  "mcp.serverDescriptionLabel": "Descrição",
+  "mcp.serverDescriptionPlaceholder": "Para que serve este servidor?",
+  "sidepanel.copyImage": "Copiar imagem",
+  "sidepanel.downloadImage": "Baixar imagem"
 } satisfies Record<TranslationKey, string>
 
 export default pt

@@ -150,7 +150,7 @@ const ja = {
   "sidepanel.heroDescription":
     "閲覧中のページについて質問したり、ファイルを添付したり、テキストを選択してコンテキストに追加できます。",
   "sidepanel.providerNotConfigured":
-    "{provider} が完全に設定されていません: {errors}",
+    "必須設定を完了するとチャットを開始できます",
   "sidepanel.configureProvider":
     "メッセージを送信する前に {provider} を設定してください。{errors}",
   "sidepanel.readPage": "ページを読み取る",
@@ -230,7 +230,34 @@ const ja = {
   "sidepanel.noConversations": "保存された会話はまだありません",
   "sidepanel.queuedHeading": "キュー ({count}) · この返信が終わると送信",
   "sidepanel.removeQueuedTitle": "キューのメッセージを削除",
-  "llm.discount": "割引"
+  "llm.discount": "割引",
+  "general.shortcutsDescription":
+    "Chrome のショートカット設定を開き、この拡張機能のキーボードショートカットをカスタマイズします。",
+  "general.shortcutsOpen": "ショートカット設定を開く",
+  "sidepanel.setupProviderSupport":
+    "OpenRouter、OpenAI、Anthropic、Gemini など主要な LLM プロバイダーに対応しています。",
+  "mcp.modellixApiKeyLabel": "Modellix API キー",
+  "mcp.modellixKeyHelp":
+    "Modellix API キーは Bearer トークンとして送信されます。Modellix コンソールで作成してください。",
+  "mcp.modellixKeyPlaceholder": "mdlx-...",
+  "mcp.mediaGenerationDocs": "Media Generation MCP ドキュメント",
+  "mcp.decisionMakerDocs": "Decision MCP ドキュメント",
+  "validation.modellixKeyRequired": "Modellix API キーが必要です。",
+  "mcp.tavilyDescription":
+    "Tavily によるウェブ検索、コンテンツ抽出、マップ、クロール。",
+  "mcp.exaDescription":
+    "Exa によるウェブ検索、ページ取得、リサーチエージェント。",
+  "mcp.deepseekToolsDescription":
+    "DeepSeek の内蔵ツールで検索、ページ取得、OCR を実行。",
+  "mcp.mediaGenerationDescription":
+    "Modellix で画像・動画・音声タスクを生成して追跡。",
+  "mcp.decisionMakerDescription":
+    "チャットから Modellix Decision System One モデルを呼び出し。",
+  "mcp.docsDescription": "Modellix のドキュメントを検索・閲覧。",
+  "mcp.serverDescriptionLabel": "説明",
+  "mcp.serverDescriptionPlaceholder": "このサーバーの用途は？",
+  "sidepanel.copyImage": "画像をコピー",
+  "sidepanel.downloadImage": "画像をダウンロード"
 } satisfies Record<TranslationKey, string>
 
 export default ja

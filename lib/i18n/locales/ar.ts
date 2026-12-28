@@ -146,8 +146,7 @@ const ar = {
   "sidepanel.heroTitle": "مرحبًا! كيف يمكنني المساعدة؟",
   "sidepanel.heroDescription":
     "اسأل عن الصفحة التي تقرأها، أو أرفق ملفًا، أو حدّد نصًا لتضمينه كسياق.",
-  "sidepanel.providerNotConfigured":
-    "لم يتم تكوين {provider} بالكامل: {errors}",
+  "sidepanel.providerNotConfigured": "أكمل الإعدادات المطلوبة لبدء الدردشة",
   "sidepanel.configureProvider": "كوّن {provider} قبل إرسال رسالة. {errors}",
   "sidepanel.readPage": "قراءة الصفحة",
   "sidepanel.readCurrentPageTitle": "قراءة الصفحة الحالية كسياق",
@@ -221,7 +220,32 @@ const ar = {
   "sidepanel.noConversations": "لا توجد محادثات محفوظة بعد",
   "sidepanel.queuedHeading": "في قائمة الانتظار ({count}) · تُرسل بعد هذا الرد",
   "sidepanel.removeQueuedTitle": "إزالة الرسالة من قائمة الانتظار",
-  "llm.discount": "خصم"
+  "llm.discount": "خصم",
+  "general.shortcutsDescription":
+    "افتح إعدادات الاختصارات في Chrome لتخصيص اختصارات لوحة المفاتيح لهذا الامتداد.",
+  "general.shortcutsOpen": "فتح إعدادات الاختصارات",
+  "sidepanel.setupProviderSupport":
+    "يدعم OpenRouter وOpenAI وAnthropic وGemini وغيرها من مزوّدي نماذج اللغة الشائعين.",
+  "mcp.modellixApiKeyLabel": "مفتاح API لـ Modellix",
+  "mcp.modellixKeyHelp":
+    "يُرسَل مفتاح API الخاص بـ Modellix كرمز Bearer. أنشئ واحدًا في وحدة تحكم Modellix.",
+  "mcp.modellixKeyPlaceholder": "mdlx-...",
+  "mcp.mediaGenerationDocs": "توثيق MCP الخاص بـ Media Generation",
+  "mcp.decisionMakerDocs": "توثيق MCP الخاص بـ Decision",
+  "validation.modellixKeyRequired": "مفتاح API لـ Modellix مطلوب.",
+  "mcp.tavilyDescription": "بحث الويب والاستخراج والتخطيط والزحف عبر Tavily.",
+  "mcp.exaDescription": "بحث الويب وجلب الصفحات ووكلاء البحث عبر Exa.",
+  "mcp.deepseekToolsDescription":
+    "ابحث واجلب الصفحات وشغّل OCR باستخدام أدوات DeepSeek المدمجة.",
+  "mcp.mediaGenerationDescription":
+    "أنشئ وتابع مهام الصور والفيديو والصوت باستخدام Modellix.",
+  "mcp.decisionMakerDescription":
+    "استدعِ نماذج Modellix Decision System One من الدردشة.",
+  "mcp.docsDescription": "ابحث في وثائق Modellix واقرأها.",
+  "mcp.serverDescriptionLabel": "الوصف",
+  "mcp.serverDescriptionPlaceholder": "ما الغرض من هذا الخادم؟",
+  "sidepanel.copyImage": "نسخ الصورة",
+  "sidepanel.downloadImage": "تنزيل الصورة"
 } satisfies Record<TranslationKey, string>
 
 export default ar

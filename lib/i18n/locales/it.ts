@@ -156,7 +156,7 @@ const it = {
   "sidepanel.heroDescription":
     "Chiedi della pagina che stai leggendo, allega un file o seleziona testo da includere come contesto.",
   "sidepanel.providerNotConfigured":
-    "{provider} non è completamente configurato: {errors}",
+    "Completa le impostazioni necessarie per iniziare a chattare",
   "sidepanel.configureProvider":
     "Configura {provider} prima di inviare un messaggio. {errors}",
   "sidepanel.readPage": "Leggi pagina",
@@ -236,7 +236,34 @@ const it = {
   "sidepanel.noConversations": "Nessuna conversazione salvata",
   "sidepanel.queuedHeading": "In coda ({count}) · inviato dopo questa risposta",
   "sidepanel.removeQueuedTitle": "Rimuovi messaggio in coda",
-  "llm.discount": "Sconto"
+  "llm.discount": "Sconto",
+  "general.shortcutsDescription":
+    "Apri le impostazioni delle scorciatoie di Chrome per personalizzare le scorciatoie da tastiera di questa estensione.",
+  "general.shortcutsOpen": "Apri impostazioni scorciatoie",
+  "sidepanel.setupProviderSupport":
+    "Compatibile con OpenRouter, OpenAI, Anthropic, Gemini e altri provider LLM diffusi.",
+  "mcp.modellixApiKeyLabel": "Chiave API Modellix",
+  "mcp.modellixKeyHelp":
+    "La tua chiave API Modellix viene inviata come token Bearer. Creane una nella console Modellix.",
+  "mcp.modellixKeyPlaceholder": "mdlx-...",
+  "mcp.mediaGenerationDocs": "Documentazione MCP di Media Generation",
+  "mcp.decisionMakerDocs": "Documentazione MCP di Decision",
+  "validation.modellixKeyRequired": "È richiesta una chiave API Modellix.",
+  "mcp.tavilyDescription":
+    "Ricerca web, estrazione, mappatura e crawling con Tavily.",
+  "mcp.exaDescription":
+    "Ricerca web, recupero pagine e agenti di ricerca con Exa.",
+  "mcp.deepseekToolsDescription":
+    "Cerca, recupera pagine ed esegui OCR con gli strumenti integrati di DeepSeek.",
+  "mcp.mediaGenerationDescription":
+    "Genera e monitora attività di immagini, video e audio con Modellix.",
+  "mcp.decisionMakerDescription":
+    "Chiama i modelli Modellix Decision System One dalla chat.",
+  "mcp.docsDescription": "Cerca e leggi la documentazione Modellix.",
+  "mcp.serverDescriptionLabel": "Descrizione",
+  "mcp.serverDescriptionPlaceholder": "A cosa serve questo server?",
+  "sidepanel.copyImage": "Copia immagine",
+  "sidepanel.downloadImage": "Scarica immagine"
 } satisfies Record<TranslationKey, string>
 
 export default it

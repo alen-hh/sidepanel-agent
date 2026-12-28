@@ -151,7 +151,7 @@ const ms = {
   "sidepanel.heroDescription":
     "Tanya tentang halaman yang anda baca, lampirkan fail, atau pilih teks untuk disertakan sebagai konteks.",
   "sidepanel.providerNotConfigured":
-    "{provider} tidak dikonfigur sepenuhnya: {errors}",
+    "Lengkapkan tetapan yang diperlukan untuk mula berbual",
   "sidepanel.configureProvider":
     "Konfigur {provider} sebelum menghantar mesej. {errors}",
   "sidepanel.readPage": "Baca Halaman",
@@ -231,7 +231,34 @@ const ms = {
   "sidepanel.queuedHeading":
     "Dalam baris gilir ({count}) · dihantar selepas balasan ini",
   "sidepanel.removeQueuedTitle": "Buang mesej daripada baris gilir",
-  "llm.discount": "Diskaun"
+  "llm.discount": "Diskaun",
+  "general.shortcutsDescription":
+    "Buka tetapan pintasan Chrome untuk menyesuaikan pintasan papan kekunci sambungan ini.",
+  "general.shortcutsOpen": "Buka tetapan pintasan",
+  "sidepanel.setupProviderSupport":
+    "Menyokong OpenRouter, OpenAI, Anthropic, Gemini dan penyedia LLM popular lain.",
+  "mcp.modellixApiKeyLabel": "Kunci API Modellix",
+  "mcp.modellixKeyHelp":
+    "Kunci API Modellix anda dihantar sebagai token Bearer. Cipta satu dalam konsol Modellix.",
+  "mcp.modellixKeyPlaceholder": "mdlx-...",
+  "mcp.mediaGenerationDocs": "Dokumentasi MCP Media Generation",
+  "mcp.decisionMakerDocs": "Dokumentasi MCP Decision",
+  "validation.modellixKeyRequired": "Kunci API Modellix diperlukan.",
+  "mcp.tavilyDescription":
+    "Carian web, perahan, pemetaan dan perayapan dengan Tavily.",
+  "mcp.exaDescription":
+    "Carian web, pengambilan halaman dan ejen penyelidikan dengan Exa.",
+  "mcp.deepseekToolsDescription":
+    "Cari, ambil halaman dan jalankan OCR dengan alat terbina DeepSeek.",
+  "mcp.mediaGenerationDescription":
+    "Jana dan jejaki tugas imej, video dan audio dengan Modellix.",
+  "mcp.decisionMakerDescription":
+    "Panggil model Modellix Decision System One daripada perbualan.",
+  "mcp.docsDescription": "Cari dan baca dokumentasi Modellix.",
+  "mcp.serverDescriptionLabel": "Penerangan",
+  "mcp.serverDescriptionPlaceholder": "Apakah kegunaan pelayan ini?",
+  "sidepanel.copyImage": "Salin imej",
+  "sidepanel.downloadImage": "Muat turun imej"
 } satisfies Record<TranslationKey, string>
 
 export default ms

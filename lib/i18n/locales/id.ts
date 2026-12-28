@@ -151,7 +151,7 @@ const id = {
   "sidepanel.heroDescription":
     "Tanyakan tentang halaman yang Anda baca, lampirkan file, atau pilih teks untuk dijadikan konteks.",
   "sidepanel.providerNotConfigured":
-    "{provider} belum dikonfigurasi sepenuhnya: {errors}",
+    "Lengkapi pengaturan yang diperlukan untuk mulai mengobrol",
   "sidepanel.configureProvider":
     "Konfigurasikan {provider} sebelum mengirim pesan. {errors}",
   "sidepanel.readPage": "Baca Halaman",
@@ -228,7 +228,34 @@ const id = {
   "sidepanel.queuedHeading":
     "Dalam antrean ({count}) · dikirim setelah balasan ini",
   "sidepanel.removeQueuedTitle": "Hapus pesan dari antrean",
-  "llm.discount": "Diskon"
+  "llm.discount": "Diskon",
+  "general.shortcutsDescription":
+    "Buka pengaturan pintasan Chrome untuk menyesuaikan pintasan keyboard ekstensi ini.",
+  "general.shortcutsOpen": "Buka pengaturan pintasan",
+  "sidepanel.setupProviderSupport":
+    "Mendukung OpenRouter, OpenAI, Anthropic, Gemini, dan penyedia LLM populer lainnya.",
+  "mcp.modellixApiKeyLabel": "Kunci API Modellix",
+  "mcp.modellixKeyHelp":
+    "Kunci API Modellix Anda dikirim sebagai token Bearer. Buat satu di konsol Modellix.",
+  "mcp.modellixKeyPlaceholder": "mdlx-...",
+  "mcp.mediaGenerationDocs": "Dokumentasi MCP Media Generation",
+  "mcp.decisionMakerDocs": "Dokumentasi MCP Decision",
+  "validation.modellixKeyRequired": "Kunci API Modellix diperlukan.",
+  "mcp.tavilyDescription":
+    "Pencarian web, ekstraksi, pemetaan, dan perayapan dengan Tavily.",
+  "mcp.exaDescription":
+    "Pencarian web, pengambilan halaman, dan agen riset dengan Exa.",
+  "mcp.deepseekToolsDescription":
+    "Cari, ambil halaman, dan jalankan OCR dengan alat bawaan DeepSeek.",
+  "mcp.mediaGenerationDescription":
+    "Buat dan pantau tugas gambar, video, dan audio dengan Modellix.",
+  "mcp.decisionMakerDescription":
+    "Panggil model Modellix Decision System One dari obrolan.",
+  "mcp.docsDescription": "Cari dan baca dokumentasi Modellix.",
+  "mcp.serverDescriptionLabel": "Deskripsi",
+  "mcp.serverDescriptionPlaceholder": "Untuk apa server ini?",
+  "sidepanel.copyImage": "Salin gambar",
+  "sidepanel.downloadImage": "Unduh gambar"
 } satisfies Record<TranslationKey, string>
 
 export default id

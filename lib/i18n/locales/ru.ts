@@ -153,7 +153,7 @@ const ru = {
   "sidepanel.heroDescription":
     "Спросите о странице, которую читаете, прикрепите файл или выделите текст, чтобы добавить его как контекст.",
   "sidepanel.providerNotConfigured":
-    "{provider} настроен не полностью: {errors}",
+    "Заполните обязательные настройки, чтобы начать чат",
   "sidepanel.configureProvider":
     "Настройте {provider} перед отправкой сообщения. {errors}",
   "sidepanel.readPage": "Прочитать страницу",
@@ -231,7 +231,34 @@ const ru = {
   "sidepanel.queuedHeading":
     "В очереди ({count}) · отправится после этого ответа",
   "sidepanel.removeQueuedTitle": "Удалить сообщение из очереди",
-  "llm.discount": "Скидка"
+  "llm.discount": "Скидка",
+  "general.shortcutsDescription":
+    "Откройте настройки сочетаний клавиш Chrome, чтобы настроить горячие клавиши этого расширения.",
+  "general.shortcutsOpen": "Открыть настройки сочетаний",
+  "sidepanel.setupProviderSupport":
+    "Поддерживаются OpenRouter, OpenAI, Anthropic, Gemini и другие популярные LLM-провайдеры.",
+  "mcp.modellixApiKeyLabel": "API-ключ Modellix",
+  "mcp.modellixKeyHelp":
+    "Ваш API-ключ Modellix отправляется как Bearer-токен. Создайте его в консоли Modellix.",
+  "mcp.modellixKeyPlaceholder": "mdlx-...",
+  "mcp.mediaGenerationDocs": "Документация MCP Media Generation",
+  "mcp.decisionMakerDocs": "Документация MCP Decision",
+  "validation.modellixKeyRequired": "Требуется API-ключ Modellix.",
+  "mcp.tavilyDescription":
+    "Веб-поиск, извлечение, картирование и сканирование с помощью Tavily.",
+  "mcp.exaDescription":
+    "Веб-поиск, загрузка страниц и исследовательские агенты с Exa.",
+  "mcp.deepseekToolsDescription":
+    "Поиск, загрузка страниц и OCR с помощью встроенных инструментов DeepSeek.",
+  "mcp.mediaGenerationDescription":
+    "Создавайте и отслеживайте задачи изображений, видео и аудио с Modellix.",
+  "mcp.decisionMakerDescription":
+    "Вызывайте модели Modellix Decision System One прямо из чата.",
+  "mcp.docsDescription": "Поиск и чтение документации Modellix.",
+  "mcp.serverDescriptionLabel": "Описание",
+  "mcp.serverDescriptionPlaceholder": "Для чего этот сервер?",
+  "sidepanel.copyImage": "Скопировать изображение",
+  "sidepanel.downloadImage": "Скачать изображение"
 } satisfies Record<TranslationKey, string>
 
 export default ru

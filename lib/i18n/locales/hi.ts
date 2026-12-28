@@ -152,7 +152,7 @@ const hi = {
   "sidepanel.heroDescription":
     "आप जो पृष्ठ पढ़ रहे हैं उसके बारे में पूछें, कोई फ़ाइल संलग्न करें, या संदर्भ के रूप में शामिल करने के लिए टेक्स्ट चुनें।",
   "sidepanel.providerNotConfigured":
-    "{provider} पूरी तरह कॉन्फ़िगर नहीं है: {errors}",
+    "चैट शुरू करने के लिए आवश्यक सेटिंग्स पूरी करें",
   "sidepanel.configureProvider":
     "संदेश भेजने से पहले {provider} कॉन्फ़िगर करें। {errors}",
   "sidepanel.readPage": "पृष्ठ पढ़ें",
@@ -225,7 +225,33 @@ const hi = {
   "sidepanel.noConversations": "अभी तक कोई सहेजी गई बातचीत नहीं",
   "sidepanel.queuedHeading": "कतार में ({count}) · इस उत्तर के बाद भेजा जाएगा",
   "sidepanel.removeQueuedTitle": "कतार से संदेश हटाएँ",
-  "llm.discount": "छूट"
+  "llm.discount": "छूट",
+  "general.shortcutsDescription":
+    "इस एक्सटेंशन के कीबोर्ड शॉर्टकट अनुकूलित करने के लिए Chrome की शॉर्टकट सेटिंग खोलें।",
+  "general.shortcutsOpen": "शॉर्टकट सेटिंग खोलें",
+  "sidepanel.setupProviderSupport":
+    "OpenRouter, OpenAI, Anthropic, Gemini और अन्य लोकप्रिय LLM प्रदाताओं का समर्थन करता है।",
+  "mcp.modellixApiKeyLabel": "Modellix API कुंजी",
+  "mcp.modellixKeyHelp":
+    "आपकी Modellix API कुंजी Bearer टोकन के रूप में भेजी जाती है। इसे Modellix कंसोल में बनाएँ।",
+  "mcp.modellixKeyPlaceholder": "mdlx-...",
+  "mcp.mediaGenerationDocs": "Media Generation MCP दस्तावेज़",
+  "mcp.decisionMakerDocs": "Decision MCP दस्तावेज़",
+  "validation.modellixKeyRequired": "Modellix API कुंजी आवश्यक है।",
+  "mcp.tavilyDescription":
+    "Tavily के साथ वेब खोज, सामग्री निष्कर्षण, मैपिंग और क्रॉलिंग।",
+  "mcp.exaDescription": "Exa के साथ वेब खोज, पेज फ़ेचिंग और रिसर्च एजेंट।",
+  "mcp.deepseekToolsDescription":
+    "DeepSeek के अंतर्निहित टूल से खोजें, पेज फ़ेच करें और OCR करें।",
+  "mcp.mediaGenerationDescription":
+    "Modellix से इमेज, वीडियो और ऑडियो कार्य बनाएँ और ट्रैक करें।",
+  "mcp.decisionMakerDescription":
+    "चैट से Modellix Decision System One मॉडल कॉल करें।",
+  "mcp.docsDescription": "Modellix दस्तावेज़ खोजें और पढ़ें।",
+  "mcp.serverDescriptionLabel": "विवरण",
+  "mcp.serverDescriptionPlaceholder": "यह सर्वर किस काम के लिए है?",
+  "sidepanel.copyImage": "छवि कॉपी करें",
+  "sidepanel.downloadImage": "छवि डाउनलोड करें"
 } satisfies Record<TranslationKey, string>
 
 export default hi

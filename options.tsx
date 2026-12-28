@@ -21,12 +21,14 @@ import {
   type ProviderId
 } from "@/lib/llm/providers"
 import { getBuiltinProvider } from "@/lib/mcp/builtin/registry"
+import { getBuiltinRemoteProvider } from "@/lib/mcp/builtin/remote"
 import { McpManager } from "@/lib/mcp/manager"
 import {
   createMcpServerId,
   describeMcpError,
   EXA_API_KEY_URL,
   EXA_DOCS_URL,
+  getMcpServerDescription,
   getMcpServerName,
   getMcpServerUrl,
   isBuiltinMcpConfig,
@@ -61,8 +63,11 @@ import modellixLogo from "data-base64:~assets/logos/llm-providers/modellix.png"
 import openaiLogo from "data-base64:~assets/logos/llm-providers/openai.png"
 import openrouterLogo from "data-base64:~assets/logos/llm-providers/openrouter.png"
 import xaiLogo from "data-base64:~assets/logos/llm-providers/xai.png"
+import decisionMakerMcpLogo from "data-base64:~assets/logos/mcp-servers/decision-maker.png"
 import deepseekMcpLogo from "data-base64:~assets/logos/mcp-servers/deepseek.png"
 import exaLogo from "data-base64:~assets/logos/mcp-servers/exa.png"
+import mediaGenerationDocsMcpLogo from "data-base64:~assets/logos/mcp-servers/media-generation-docs.png"
+import mediaGenerationMcpLogo from "data-base64:~assets/logos/mcp-servers/media-generation.png"
 import tavilyLogo from "data-base64:~assets/logos/mcp-servers/tavily.png"
 import {
   AlertCircle,
@@ -70,6 +75,7 @@ import {
   Check,
   CheckCircle,
   ChevronDown,
+  Command,
   Eye,
   EyeOff,
   Github,
@@ -149,6 +155,9 @@ const PROVIDER_LOGOS: Partial<Record<ProviderId, string>> = {
 const MCP_LOGOS: Record<string, string> = {
   "deepseek-tools": deepseekMcpLogo,
   exa: exaLogo,
+  "modellix-decision": decisionMakerMcpLogo,
+  "modellix-docs": mediaGenerationDocsMcpLogo,
+  "modellix-media-generation": mediaGenerationMcpLogo,
   tavily: tavilyLogo
 }
 
@@ -448,6 +457,9 @@ function builtinNeedsApiKey(builtin: BuiltinMcpConfig) {
   if (builtin.kind === "builtin-local") {
     return Boolean(getBuiltinProvider(builtin.providerId)?.requiresApiKey)
   }
+  if (builtin.kind === "builtin-remote") {
+    return Boolean(getBuiltinRemoteProvider(builtin.providerId)?.requiresApiKey)
+  }
   return false
 }
 
@@ -479,6 +491,21 @@ function describeBuiltinKeyForm(
         { href: EXA_DOCS_URL, label: t("mcp.exaDocs") }
       ],
       placeholder: t("mcp.exaKeyPlaceholder")
+    }
+  }
+  if (builtin.kind === "builtin-remote") {
+    const provider = getBuiltinRemoteProvider(builtin.providerId)
+    if (!provider || !provider.requiresApiKey) return null
+    return {
+      id: `${provider.id}-api-key`,
+      label: t(provider.apiKeyLabelKey),
+      optional: false,
+      description: t(provider.apiKeyHelpKey),
+      links: [
+        { href: provider.apiKeyUrl, label: t("mcp.getApiKey") },
+        { href: provider.docsUrl, label: t(provider.docsLabelKey) }
+      ],
+      placeholder: t(provider.apiKeyPlaceholderKey)
     }
   }
   const provider = getBuiltinProvider(builtin.providerId)
@@ -740,6 +767,7 @@ function McpServerTile({
 }) {
   const { t } = useI18n()
   const builtin = isBuiltinMcpConfig(server) ? server : null
+  const keyForm = builtin ? describeBuiltinKeyForm(builtin, t) : null
   const liveErrors = validateMcpServerConfig(server, { t })
   const enableErrors = validateMcpServerConfig(server, {
     forEnable: true,
@@ -756,6 +784,7 @@ function McpServerTile({
     !canEnable
   const serverUrl = getMcpServerUrl(server)
   const name = getMcpServerName(server) || t("common.newMcpServer")
+  const description = getMcpServerDescription(server, t)
 
   return (
     <div className="flex min-h-[176px] flex-col gap-3 rounded-xl border p-4 transition-colors hover:border-primary/30">
@@ -790,9 +819,17 @@ function McpServerTile({
         />
       </div>
 
+      {description && (
+        <p
+          className="line-clamp-2 text-xs text-muted-foreground"
+          title={description}>
+          {description}
+        </p>
+      )}
+
       <div className="min-h-0 flex-1 space-y-1.5">
         <ConnectionSummary connection={connection} compact />
-        {builtin && !builtin.apiKey.trim() && (
+        {builtin && keyForm && !builtin.apiKey.trim() && (
           <p
             className={
               "text-xs " +
@@ -875,7 +912,12 @@ function McpServerEditor({
   onToggle: (enabled: boolean) => void
   onApiKeyChange: (value: string) => void
   onRemoteChange: (
-    patch: Partial<Pick<RemoteMcpConfig, "name" | "url" | "headers" | "query">>
+    patch: Partial<
+      Pick<
+        RemoteMcpConfig,
+        "name" | "url" | "description" | "headers" | "query"
+      >
+    >
   ) => void
   onConfirm: () => void
   onRefreshSaved: () => void
@@ -1015,6 +1057,23 @@ function McpServerEditor({
                     }
                   />
                 </div>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor={"server-description-" + remote.id}>
+                  {t("mcp.serverDescriptionLabel")}
+                  <span className="font-normal text-muted-foreground">
+                    {" "}
+                    {t("mcp.optional")}
+                  </span>
+                </Label>
+                <Input
+                  id={"server-description-" + remote.id}
+                  value={remote.description || ""}
+                  placeholder={t("mcp.serverDescriptionPlaceholder")}
+                  onChange={(event) =>
+                    onRemoteChange({ description: event.target.value })
+                  }
+                />
               </div>
               <KeyValueEditor
                 kind="header"
@@ -1567,6 +1626,7 @@ function OptionsPage() {
       kind: "remote",
       name: "",
       url: "",
+      description: "",
       enabled: false,
       headers: [],
       query: []
@@ -1802,433 +1862,474 @@ function OptionsPage() {
           </a>
         </div>
 
-        <div
-          role="tablist"
-          aria-label={t("settings.tabsLabel")}
-          className="mb-8 flex w-fit gap-1 rounded-lg border bg-muted/30 p-1">
-          <button
-            type="button"
-            role="tab"
-            id="settings-tab-general"
-            aria-selected={activeTab === "general"}
-            aria-controls="settings-panel-general"
-            onClick={() => setActiveTab("general")}
-            className={
-              "inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors " +
-              (activeTab === "general"
-                ? "bg-background text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground")
-            }>
-            <Settings className="h-4 w-4" />
-            {t("tab.general")}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="settings-tab-llm"
-            aria-selected={activeTab === "llm"}
-            aria-controls="settings-panel-llm"
-            onClick={() => setActiveTab("llm")}
-            className={
-              "inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors " +
-              (activeTab === "llm"
-                ? "bg-background text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground")
-            }>
-            <Bot className="h-4 w-4" />
-            {t("tab.llm")}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="settings-tab-mcp"
-            aria-selected={activeTab === "mcp"}
-            aria-controls="settings-panel-mcp"
-            onClick={() => setActiveTab("mcp")}
-            className={
-              "inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors " +
-              (activeTab === "mcp"
-                ? "bg-background text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground")
-            }>
-            <Wrench className="h-4 w-4" />
-            {t("tab.mcp")}
-          </button>
-        </div>
-
-        {activeTab === "general" && (
+        <div className="flex flex-col gap-6 md:flex-row md:items-start">
           <div
-            role="tabpanel"
-            id="settings-panel-general"
-            aria-labelledby="settings-tab-general"
-            className="max-w-2xl">
-            <section className="space-y-6 rounded-xl border p-6">
-              <div className="flex items-center gap-2 text-sm font-medium">
-                <Settings className="h-4 w-4" />
-                {t("general.heading")}
-              </div>
-
-              <div className="flex items-start justify-between gap-4 rounded-lg border bg-muted/20 p-4">
-                <div className="min-w-0 space-y-1">
-                  <Label
-                    htmlFor="auto-read-page"
-                    className="text-sm font-medium">
-                    {t("general.autoReadLabel")}
-                  </Label>
-                  <p className="text-xs text-muted-foreground">
-                    {t("general.autoReadDescription")}
-                  </p>
-                </div>
-                <Switch
-                  id="auto-read-page"
-                  checked={generalSettings.autoReadPageContext}
-                  disabled={generalSaveState === "saving"}
-                  onCheckedChange={(checked) =>
-                    void handleGeneralChange({ autoReadPageContext: checked })
-                  }
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="follow-up-behavior">
-                  {t("general.followUpLabel")}
-                </Label>
-                <select
-                  id="follow-up-behavior"
-                  value={generalSettings.followUpBehavior}
-                  disabled={generalSaveState === "saving"}
-                  onChange={(event) =>
-                    void handleGeneralChange({
-                      followUpBehavior: event.target.value as FollowUpBehavior
-                    })
-                  }
-                  className="h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50">
-                  <option value="queue">{t("general.followUpQueue")}</option>
-                  <option value="interrupt">
-                    {t("general.followUpInterrupt")}
-                  </option>
-                </select>
-                <p className="text-xs text-muted-foreground">
-                  {t("general.followUpDescription")}
-                </p>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="interface-language">
-                  {t("general.languageLabel")}
-                </Label>
-                <select
-                  id="interface-language"
-                  value={generalSettings.language}
-                  disabled={generalSaveState === "saving"}
-                  onChange={(event) =>
-                    void handleGeneralChange({
-                      language: event.target.value as LanguagePreference
-                    })
-                  }
-                  className="h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50">
-                  <option value="auto">
-                    {t("general.followBrowserLanguage")}
-                  </option>
-                  {LOCALE_OPTIONS.map((option) => (
-                    <option key={option.locale} value={option.locale}>
-                      {option.nativeName}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-xs text-muted-foreground">
-                  {t("general.languageDescription")}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {t("general.currentLanguage", {
-                    language: LOCALE_META[locale].nativeName
-                  })}
-                </p>
-              </div>
-
-              {generalSaveState === "saved" && (
-                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                  <CheckCircle className="h-3.5 w-3.5 text-emerald-500" />
-                  {t("common.saved")}
-                </span>
-              )}
-              {generalSaveState === "error" && (
-                <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
-                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  <span className="min-w-0 break-words">
-                    {generalError || t("general.saveError")}
-                  </span>
-                </div>
-              )}
-            </section>
+            role="tablist"
+            aria-label={t("settings.tabsLabel")}
+            className="flex flex-col gap-1 rounded-lg border bg-muted/30 p-1 md:w-52 md:shrink-0">
+            <button
+              type="button"
+              role="tab"
+              id="settings-tab-general"
+              aria-selected={activeTab === "general"}
+              aria-controls="settings-panel-general"
+              onClick={() => setActiveTab("general")}
+              className={
+                "flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm font-medium transition-colors " +
+                (activeTab === "general"
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground")
+              }>
+              <Settings className="h-4 w-4 shrink-0" />
+              {t("tab.general")}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="settings-tab-llm"
+              aria-selected={activeTab === "llm"}
+              aria-controls="settings-panel-llm"
+              onClick={() => setActiveTab("llm")}
+              className={
+                "flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm font-medium transition-colors " +
+                (activeTab === "llm"
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground")
+              }>
+              <Bot className="h-4 w-4 shrink-0" />
+              {t("tab.llm")}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="settings-tab-mcp"
+              aria-selected={activeTab === "mcp"}
+              aria-controls="settings-panel-mcp"
+              onClick={() => setActiveTab("mcp")}
+              className={
+                "flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm font-medium transition-colors " +
+                (activeTab === "mcp"
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground")
+              }>
+              <Wrench className="h-4 w-4 shrink-0" />
+              {t("tab.mcp")}
+            </button>
           </div>
-        )}
-
-        {activeTab === "llm" && (
-          <div
-            role="tabpanel"
-            id="settings-panel-llm"
-            aria-labelledby="settings-tab-llm"
-            className="max-w-2xl">
-            <section className="space-y-4 rounded-xl border p-6">
-              <div className="flex items-center gap-2 text-sm font-medium">
-                <Bot className="h-4 w-4" />
-                {t("llm.sectionTitle")}
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="llm-provider">{t("llm.providerLabel")}</Label>
-                <ProviderSelect
-                  value={provider}
-                  onChange={handleProviderChange}
-                />
-              </div>
-
-              <div className="flex items-start gap-3 rounded-lg border bg-muted/20 p-3">
-                <ProviderLogo providerId={provider} size="lg" />
-                <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-medium">
-                      {getProviderLabel(provider, t)}
-                    </span>
-                    {definition.recommended && <RecommendedBadge />}
-                    {definition.discount && <DiscountBadge />}
+          <div className="min-w-0 flex-1">
+            {activeTab === "general" && (
+              <div
+                role="tabpanel"
+                id="settings-panel-general"
+                aria-labelledby="settings-tab-general"
+                className="max-w-2xl">
+                <section className="space-y-6 rounded-xl border p-6">
+                  <div className="flex items-center gap-2 text-sm font-medium">
+                    <Settings className="h-4 w-4" />
+                    {t("general.heading")}
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    {t(definition.descriptionKey)}{" "}
-                    <a
-                      href={definition.docsUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="underline hover:text-foreground">
-                      {t("llm.providerDocs")}
-                    </a>
-                  </p>
-                </div>
-              </div>
 
-              <FormField
-                id="llm-api-key"
-                label={
-                  definition.keyOptional
-                    ? t("llm.apiKeyOptional")
-                    : t("llm.apiKeyLabel")
-                }
-                links={
-                  definition.apiKeyUrl
-                    ? [
-                        {
-                          href: definition.apiKeyUrl,
-                          label: t("llm.getApiKey", {
-                            provider: getProviderLabel(provider, t)
-                          })
-                        }
-                      ]
-                    : undefined
-                }>
-                <PasswordInput
-                  id="llm-api-key"
-                  value={draft.apiKey}
-                  placeholder={definition.keyPlaceholder}
-                  onChange={(value) => updateDraft({ apiKey: value })}
-                />
-              </FormField>
-
-              {definition.extraField === "baseUrl" && (
-                <FormField
-                  id="llm-base-url"
-                  label={t("llm.baseUrlLabel")}
-                  description={t("llm.baseUrlHelp")}>
-                  <Input
-                    id="llm-base-url"
-                    type="text"
-                    placeholder="https://example.com/v1/"
-                    value={draft.baseUrl || ""}
-                    onChange={(event) =>
-                      updateDraft({ baseUrl: event.target.value })
-                    }
-                  />
-                </FormField>
-              )}
-
-              {definition.extraField === "endpoint" && (
-                <FormField
-                  id="llm-endpoint"
-                  label={t("llm.azureEndpointLabel")}
-                  description={t("llm.azureEndpointHelp")}>
-                  <Input
-                    id="llm-endpoint"
-                    type="text"
-                    placeholder="https://your-resource.openai.azure.com"
-                    value={draft.endpoint || ""}
-                    onChange={(event) =>
-                      updateDraft({ endpoint: event.target.value })
-                    }
-                  />
-                </FormField>
-              )}
-
-              {definition.extraField === "region" && (
-                <FormField
-                  id="llm-region"
-                  label={t("llm.regionLabel")}
-                  description={t("llm.regionHelp")}>
-                  <Input
-                    id="llm-region"
-                    type="text"
-                    placeholder="us-east-1"
-                    value={draft.region || ""}
-                    onChange={(event) =>
-                      updateDraft({ region: event.target.value })
-                    }
-                  />
-                </FormField>
-              )}
-
-              <FormField
-                id="llm-model"
-                label={t("llm.modelLabel")}
-                description={
-                  definition.modelHelpKey
-                    ? t(definition.modelHelpKey)
-                    : t("llm.modelHelpDefault")
-                }>
-                <Input
-                  id="llm-model"
-                  type="text"
-                  placeholder={definition.modelPlaceholder}
-                  value={draft.model}
-                  onChange={(event) =>
-                    updateDraft({ model: event.target.value })
-                  }
-                />
-              </FormField>
-
-              {llmError && (
-                <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
-                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  <div className="min-w-0 whitespace-pre-wrap break-words">
-                    {llmError}
+                  <div className="flex items-start justify-between gap-4 rounded-lg border bg-muted/20 p-4">
+                    <div className="min-w-0 space-y-1">
+                      <Label
+                        htmlFor="auto-read-page"
+                        className="text-sm font-medium">
+                        {t("general.autoReadLabel")}
+                      </Label>
+                      <p className="text-xs text-muted-foreground">
+                        {t("general.autoReadDescription")}
+                      </p>
+                    </div>
+                    <Switch
+                      id="auto-read-page"
+                      checked={generalSettings.autoReadPageContext}
+                      disabled={generalSaveState === "saving"}
+                      onCheckedChange={(checked) =>
+                        void handleGeneralChange({
+                          autoReadPageContext: checked
+                        })
+                      }
+                    />
                   </div>
-                </div>
-              )}
 
-              <Button
-                type="button"
-                onClick={handleSaveLlm}
-                disabled={llmSaving}
-                className="w-full">
-                {llmSaving ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : llmSaved ? (
-                  <CheckCircle className="h-4 w-4" />
-                ) : null}
-                {llmSaved
-                  ? t("common.saved")
-                  : llmSaving
-                    ? t("common.saving")
-                    : t("common.save")}
-              </Button>
-            </section>
-          </div>
-        )}
+                  <div className="space-y-2">
+                    <Label htmlFor="follow-up-behavior">
+                      {t("general.followUpLabel")}
+                    </Label>
+                    <select
+                      id="follow-up-behavior"
+                      value={generalSettings.followUpBehavior}
+                      disabled={generalSaveState === "saving"}
+                      onChange={(event) =>
+                        void handleGeneralChange({
+                          followUpBehavior: event.target
+                            .value as FollowUpBehavior
+                        })
+                      }
+                      className="h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50">
+                      <option value="queue">
+                        {t("general.followUpQueue")}
+                      </option>
+                      <option value="interrupt">
+                        {t("general.followUpInterrupt")}
+                      </option>
+                    </select>
+                    <p className="text-xs text-muted-foreground">
+                      {t("general.followUpDescription")}
+                    </p>
+                  </div>
 
-        {activeTab === "mcp" && (
-          <div
-            role="tabpanel"
-            id="settings-panel-mcp"
-            aria-labelledby="settings-tab-mcp"
-            className="space-y-5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="flex items-center gap-2 text-sm font-medium">
-                    <Wrench className="h-4 w-4" />
-                    {t("mcp.heading")}
-                  </span>
-                  {mcpSaveState === "saved" && (
+                  <div className="space-y-2">
+                    <Label htmlFor="interface-language">
+                      {t("general.languageLabel")}
+                    </Label>
+                    <select
+                      id="interface-language"
+                      value={generalSettings.language}
+                      disabled={generalSaveState === "saving"}
+                      onChange={(event) =>
+                        void handleGeneralChange({
+                          language: event.target.value as LanguagePreference
+                        })
+                      }
+                      className="h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50">
+                      <option value="auto">
+                        {t("general.followBrowserLanguage")}
+                      </option>
+                      {LOCALE_OPTIONS.map((option) => (
+                        <option key={option.locale} value={option.locale}>
+                          {option.nativeName}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-xs text-muted-foreground">
+                      {t("general.languageDescription")}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {t("general.currentLanguage", {
+                        language: LOCALE_META[locale].nativeName
+                      })}
+                    </p>
+                  </div>
+
+                  <div className="flex items-start justify-between gap-4 rounded-lg border bg-muted/20 p-4">
+                    <div className="min-w-0 space-y-1">
+                      <Label className="text-sm font-medium">
+                        {t("sidepanel.keyboardShortcutsTitle")}
+                      </Label>
+                      <p className="text-xs text-muted-foreground">
+                        {t("general.shortcutsDescription")}
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="shrink-0"
+                      onClick={() =>
+                        chrome.tabs.create({
+                          url: "chrome://extensions/shortcuts"
+                        })
+                      }>
+                      <Command className="h-3.5 w-3.5" />
+                      {t("general.shortcutsOpen")}
+                    </Button>
+                  </div>
+
+                  {generalSaveState === "saved" && (
                     <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                       <CheckCircle className="h-3.5 w-3.5 text-emerald-500" />
                       {t("common.saved")}
                     </span>
                   )}
-                  {mcpSaveState === "error" && (
-                    <span className="inline-flex items-center gap-1 text-xs text-red-600 dark:text-red-400">
-                      <AlertCircle className="h-3.5 w-3.5" />
-                      {mcpSaveError || t("mcp.saveError")}
-                    </span>
+                  {generalSaveState === "error" && (
+                    <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
+                      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      <span className="min-w-0 break-words">
+                        {generalError || t("general.saveError")}
+                      </span>
+                    </div>
                   )}
-                </div>
-                <p className="max-w-3xl text-xs text-muted-foreground">
-                  {t("mcp.description")}
-                </p>
+                </section>
               </div>
-              <Button type="button" variant="outline" onClick={handleAddServer}>
-                <Plus className="h-4 w-4" />
-                {t("mcp.addServer")}
-              </Button>
-            </div>
+            )}
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {mcpSettings.servers.map((server) => (
-                <McpServerTile
-                  key={server.id}
-                  server={server}
-                  connection={connections[server.id]}
-                  errors={serverErrors[server.id] || []}
-                  onToggle={(enabled) => handleToggleServer(server, enabled)}
-                  onRefresh={() => void connectServer(server)}
-                  onConfigure={() => openEditor(server)}
-                />
-              ))}
-            </div>
+            {activeTab === "llm" && (
+              <div
+                role="tabpanel"
+                id="settings-panel-llm"
+                aria-labelledby="settings-tab-llm"
+                className="max-w-2xl">
+                <section className="space-y-4 rounded-xl border p-6">
+                  <div className="flex items-center gap-2 text-sm font-medium">
+                    <Bot className="h-4 w-4" />
+                    {t("llm.sectionTitle")}
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="llm-provider">
+                      {t("llm.providerLabel")}
+                    </Label>
+                    <ProviderSelect
+                      value={provider}
+                      onChange={handleProviderChange}
+                    />
+                  </div>
+
+                  <div className="flex items-start gap-3 rounded-lg border bg-muted/20 p-3">
+                    <ProviderLogo providerId={provider} size="lg" />
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-medium">
+                          {getProviderLabel(provider, t)}
+                        </span>
+                        {definition.recommended && <RecommendedBadge />}
+                        {definition.discount && <DiscountBadge />}
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {t(definition.descriptionKey)}{" "}
+                        <a
+                          href={definition.docsUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="underline hover:text-foreground">
+                          {t("llm.providerDocs")}
+                        </a>
+                      </p>
+                    </div>
+                  </div>
+
+                  <FormField
+                    id="llm-api-key"
+                    label={
+                      definition.keyOptional
+                        ? t("llm.apiKeyOptional")
+                        : t("llm.apiKeyLabel")
+                    }
+                    links={
+                      definition.apiKeyUrl
+                        ? [
+                            {
+                              href: definition.apiKeyUrl,
+                              label: t("llm.getApiKey", {
+                                provider: getProviderLabel(provider, t)
+                              })
+                            }
+                          ]
+                        : undefined
+                    }>
+                    <PasswordInput
+                      id="llm-api-key"
+                      value={draft.apiKey}
+                      placeholder={definition.keyPlaceholder}
+                      onChange={(value) => updateDraft({ apiKey: value })}
+                    />
+                  </FormField>
+
+                  {definition.extraField === "baseUrl" && (
+                    <FormField
+                      id="llm-base-url"
+                      label={t("llm.baseUrlLabel")}
+                      description={t("llm.baseUrlHelp")}>
+                      <Input
+                        id="llm-base-url"
+                        type="text"
+                        placeholder="https://example.com/v1/"
+                        value={draft.baseUrl || ""}
+                        onChange={(event) =>
+                          updateDraft({ baseUrl: event.target.value })
+                        }
+                      />
+                    </FormField>
+                  )}
+
+                  {definition.extraField === "endpoint" && (
+                    <FormField
+                      id="llm-endpoint"
+                      label={t("llm.azureEndpointLabel")}
+                      description={t("llm.azureEndpointHelp")}>
+                      <Input
+                        id="llm-endpoint"
+                        type="text"
+                        placeholder="https://your-resource.openai.azure.com"
+                        value={draft.endpoint || ""}
+                        onChange={(event) =>
+                          updateDraft({ endpoint: event.target.value })
+                        }
+                      />
+                    </FormField>
+                  )}
+
+                  {definition.extraField === "region" && (
+                    <FormField
+                      id="llm-region"
+                      label={t("llm.regionLabel")}
+                      description={t("llm.regionHelp")}>
+                      <Input
+                        id="llm-region"
+                        type="text"
+                        placeholder="us-east-1"
+                        value={draft.region || ""}
+                        onChange={(event) =>
+                          updateDraft({ region: event.target.value })
+                        }
+                      />
+                    </FormField>
+                  )}
+
+                  <FormField
+                    id="llm-model"
+                    label={t("llm.modelLabel")}
+                    description={
+                      definition.modelHelpKey
+                        ? t(definition.modelHelpKey)
+                        : t("llm.modelHelpDefault")
+                    }>
+                    <Input
+                      id="llm-model"
+                      type="text"
+                      placeholder={definition.modelPlaceholder}
+                      value={draft.model}
+                      onChange={(event) =>
+                        updateDraft({ model: event.target.value })
+                      }
+                    />
+                  </FormField>
+
+                  {llmError && (
+                    <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
+                      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      <div className="min-w-0 whitespace-pre-wrap break-words">
+                        {llmError}
+                      </div>
+                    </div>
+                  )}
+
+                  <Button
+                    type="button"
+                    onClick={handleSaveLlm}
+                    disabled={llmSaving}
+                    className="w-full">
+                    {llmSaving ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : llmSaved ? (
+                      <CheckCircle className="h-4 w-4" />
+                    ) : null}
+                    {llmSaved
+                      ? t("common.saved")
+                      : llmSaving
+                        ? t("common.saving")
+                        : t("common.save")}
+                  </Button>
+                </section>
+              </div>
+            )}
+
+            {activeTab === "mcp" && (
+              <div
+                role="tabpanel"
+                id="settings-panel-mcp"
+                aria-labelledby="settings-tab-mcp"
+                className="space-y-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="flex items-center gap-2 text-sm font-medium">
+                        <Wrench className="h-4 w-4" />
+                        {t("mcp.heading")}
+                      </span>
+                      {mcpSaveState === "saved" && (
+                        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                          <CheckCircle className="h-3.5 w-3.5 text-emerald-500" />
+                          {t("common.saved")}
+                        </span>
+                      )}
+                      {mcpSaveState === "error" && (
+                        <span className="inline-flex items-center gap-1 text-xs text-red-600 dark:text-red-400">
+                          <AlertCircle className="h-3.5 w-3.5" />
+                          {mcpSaveError || t("mcp.saveError")}
+                        </span>
+                      )}
+                    </div>
+                    <p className="max-w-3xl text-xs text-muted-foreground">
+                      {t("mcp.description")}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleAddServer}>
+                    <Plus className="h-4 w-4" />
+                    {t("mcp.addServer")}
+                  </Button>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {mcpSettings.servers.map((server) => (
+                    <McpServerTile
+                      key={server.id}
+                      server={server}
+                      connection={connections[server.id]}
+                      errors={serverErrors[server.id] || []}
+                      onToggle={(enabled) =>
+                        handleToggleServer(server, enabled)
+                      }
+                      onRefresh={() => void connectServer(server)}
+                      onConfigure={() => openEditor(server)}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {editorDraft && editingServerId && (
+              <McpServerEditor
+                server={editorDraft}
+                savedServer={editorSavedServer}
+                dirty={editorDirty}
+                connection={connections[editingServerId]}
+                verificationTools={
+                  editorVerification &&
+                  editorVerification.serverId === editorDraft.id
+                    ? editorVerification.tools
+                    : undefined
+                }
+                errors={editorDirty ? [] : serverErrors[editingServerId] || []}
+                submitError={editorSubmitError}
+                verifying={editorConfirming}
+                confirmingDelete={confirmDeleteId === editingServerId}
+                onClose={closeEditor}
+                onToggle={(enabled) =>
+                  updateEditorDraft((current) => ({
+                    ...current,
+                    enabled
+                  }))
+                }
+                onApiKeyChange={(value) =>
+                  updateEditorDraft((current) =>
+                    current.kind === "remote"
+                      ? current
+                      : { ...current, apiKey: value }
+                  )
+                }
+                onRemoteChange={(patch) =>
+                  updateEditorDraft((current) =>
+                    current.kind === "remote"
+                      ? { ...current, ...patch }
+                      : current
+                  )
+                }
+                onConfirm={() => void handleConfirmEditor()}
+                onRefreshSaved={() => {
+                  if (editorSavedServer) void connectServer(editorSavedServer)
+                }}
+                onRequestDelete={() => setConfirmDeleteId(editingServerId)}
+                onCancelDelete={() => setConfirmDeleteId(null)}
+                onConfirmDelete={() => handleDeleteServer(editingServerId)}
+              />
+            )}
           </div>
-        )}
-
-        {editorDraft && editingServerId && (
-          <McpServerEditor
-            server={editorDraft}
-            savedServer={editorSavedServer}
-            dirty={editorDirty}
-            connection={connections[editingServerId]}
-            verificationTools={
-              editorVerification &&
-              editorVerification.serverId === editorDraft.id
-                ? editorVerification.tools
-                : undefined
-            }
-            errors={editorDirty ? [] : serverErrors[editingServerId] || []}
-            submitError={editorSubmitError}
-            verifying={editorConfirming}
-            confirmingDelete={confirmDeleteId === editingServerId}
-            onClose={closeEditor}
-            onToggle={(enabled) =>
-              updateEditorDraft((current) => ({
-                ...current,
-                enabled
-              }))
-            }
-            onApiKeyChange={(value) =>
-              updateEditorDraft((current) =>
-                current.kind === "remote"
-                  ? current
-                  : { ...current, apiKey: value }
-              )
-            }
-            onRemoteChange={(patch) =>
-              updateEditorDraft((current) =>
-                current.kind === "remote" ? { ...current, ...patch } : current
-              )
-            }
-            onConfirm={() => void handleConfirmEditor()}
-            onRefreshSaved={() => {
-              if (editorSavedServer) void connectServer(editorSavedServer)
-            }}
-            onRequestDelete={() => setConfirmDeleteId(editingServerId)}
-            onCancelDelete={() => setConfirmDeleteId(null)}
-            onConfirmDelete={() => handleDeleteServer(editingServerId)}
-          />
-        )}
+        </div>
       </div>
     </I18nProvider>
   )

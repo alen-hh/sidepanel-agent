@@ -188,6 +188,72 @@ textarea::-webkit-scrollbar-button {
   margin: 0.4em 0;
 }
 
+.markdown-image-wrap {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  margin: 0.4em 0;
+  vertical-align: top;
+}
+
+.markdown-body .markdown-image-wrap img {
+  display: block;
+  margin: 0;
+}
+
+.markdown-image-actions {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.markdown-image-wrap:hover .markdown-image-actions,
+.markdown-image-wrap:focus-within .markdown-image-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.markdown-image-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 6px;
+  background: rgba(17, 24, 39, 0.72);
+  color: #fff;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.markdown-image-action:hover {
+  background: rgba(17, 24, 39, 0.92);
+}
+
+.markdown-image-action svg {
+  width: 14px;
+  height: 14px;
+}
+
+.markdown-image-action .markdown-image-action-check {
+  display: none;
+}
+
+.markdown-image-action[data-state="copied"] .markdown-image-action-copy {
+  display: none;
+}
+
+.markdown-image-action[data-state="copied"] .markdown-image-action-check {
+  display: block;
+}
+
 .markdown-body strong {
   font-weight: 600;
 }

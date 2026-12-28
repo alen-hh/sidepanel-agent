@@ -149,7 +149,7 @@ const pl = {
   "sidepanel.heroDescription":
     "Zapytaj o stronę, którą czytasz, dołącz plik lub zaznacz tekst, aby dodać go jako kontekst.",
   "sidepanel.providerNotConfigured":
-    "{provider} nie jest w pełni skonfigurowany: {errors}",
+    "Uzupełnij wymagane ustawienia, aby rozpocząć rozmowę",
   "sidepanel.configureProvider":
     "Skonfiguruj {provider} przed wysłaniem wiadomości. {errors}",
   "sidepanel.readPage": "Czytaj stronę",
@@ -231,7 +231,34 @@ const pl = {
   "sidepanel.queuedHeading":
     "W kolejce ({count}) · wyśle się po tej odpowiedzi",
   "sidepanel.removeQueuedTitle": "Usuń wiadomość z kolejki",
-  "llm.discount": "Zniżka"
+  "llm.discount": "Zniżka",
+  "general.shortcutsDescription":
+    "Otwórz ustawienia skrótów Chrome, aby dostosować skróty klawiszowe tego rozszerzenia.",
+  "general.shortcutsOpen": "Otwórz ustawienia skrótów",
+  "sidepanel.setupProviderSupport":
+    "Obsługuje OpenRouter, OpenAI, Anthropic, Gemini i innych popularnych dostawców LLM.",
+  "mcp.modellixApiKeyLabel": "Klucz API Modellix",
+  "mcp.modellixKeyHelp":
+    "Twój klucz API Modellix jest wysyłany jako token Bearer. Utwórz go w konsoli Modellix.",
+  "mcp.modellixKeyPlaceholder": "mdlx-...",
+  "mcp.mediaGenerationDocs": "Dokumentacja MCP Media Generation",
+  "mcp.decisionMakerDocs": "Dokumentacja MCP Decision",
+  "validation.modellixKeyRequired": "Wymagany jest klucz API Modellix.",
+  "mcp.tavilyDescription":
+    "Wyszukiwanie w sieci, ekstrakcja, mapowanie i indeksowanie z Tavily.",
+  "mcp.exaDescription":
+    "Wyszukiwanie w sieci, pobieranie stron i agenci badawczy z Exa.",
+  "mcp.deepseekToolsDescription":
+    "Wyszukuj, pobieraj strony i uruchamiaj OCR z wbudowanymi narzędziami DeepSeek.",
+  "mcp.mediaGenerationDescription":
+    "Twórz i śledź zadania obrazów, wideo i audio z Modellix.",
+  "mcp.decisionMakerDescription":
+    "Wywołuj modele Modellix Decision System One z czatu.",
+  "mcp.docsDescription": "Przeszukuj i czytaj dokumentację Modellix.",
+  "mcp.serverDescriptionLabel": "Opis",
+  "mcp.serverDescriptionPlaceholder": "Do czego służy ten serwer?",
+  "sidepanel.copyImage": "Kopiuj obraz",
+  "sidepanel.downloadImage": "Pobierz obraz"
 } satisfies Record<TranslationKey, string>
 
 export default pl

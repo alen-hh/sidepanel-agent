@@ -37,16 +37,26 @@ export interface BuiltinLocalMcpConfig {
   apiKey: string
 }
 
+export interface BuiltinRemoteMcpConfig {
+  id: string
+  kind: "builtin-remote"
+  providerId: string
+  enabled: boolean
+  apiKey: string
+}
+
 export type BuiltinMcpConfig =
   | BuiltinTavilyConfig
   | BuiltinExaConfig
   | BuiltinLocalMcpConfig
+  | BuiltinRemoteMcpConfig
 
 export interface RemoteMcpConfig {
   id: string
   kind: "remote"
   name: string
   url: string
+  description?: string
   enabled: boolean
   headers: KeyValueEntry[]
   query: KeyValueEntry[]
@@ -56,6 +66,7 @@ export type McpServerConfig =
   | BuiltinTavilyConfig
   | BuiltinExaConfig
   | BuiltinLocalMcpConfig
+  | BuiltinRemoteMcpConfig
   | RemoteMcpConfig
 
 export interface McpSettings {

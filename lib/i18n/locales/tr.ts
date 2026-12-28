@@ -152,7 +152,7 @@ const tr = {
   "sidepanel.heroDescription":
     "Okuduğunuz sayfa hakkında sorun, bir dosya ekleyin veya bağlam olarak eklemek için metin seçin.",
   "sidepanel.providerNotConfigured":
-    "{provider} tam olarak yapılandırılmadı: {errors}",
+    "Sohbete başlamak için gerekli ayarları tamamlayın",
   "sidepanel.configureProvider":
     "Mesaj göndermeden önce {provider} sağlayıcısını yapılandırın. {errors}",
   "sidepanel.readPage": "Sayfayı Oku",
@@ -226,7 +226,34 @@ const tr = {
   "sidepanel.noConversations": "Henüz kayıtlı sohbet yok",
   "sidepanel.queuedHeading": "Sırada ({count}) · bu yanıttan sonra gönderilir",
   "sidepanel.removeQueuedTitle": "Sıradaki mesajı kaldır",
-  "llm.discount": "İndirim"
+  "llm.discount": "İndirim",
+  "general.shortcutsDescription":
+    "Bu uzantının klavye kısayollarını özelleştirmek için Chrome'un kısayol ayarlarını açın.",
+  "general.shortcutsOpen": "Kısayol ayarlarını aç",
+  "sidepanel.setupProviderSupport":
+    "OpenRouter, OpenAI, Anthropic, Gemini ve diğer popüler LLM sağlayıcılarını destekler.",
+  "mcp.modellixApiKeyLabel": "Modellix API Anahtarı",
+  "mcp.modellixKeyHelp":
+    "Modellix API anahtarınız Bearer belirteci olarak gönderilir. Modellix konsolunda bir tane oluşturun.",
+  "mcp.modellixKeyPlaceholder": "mdlx-...",
+  "mcp.mediaGenerationDocs": "Media Generation MCP belgeleri",
+  "mcp.decisionMakerDocs": "Decision MCP belgeleri",
+  "validation.modellixKeyRequired": "Modellix API anahtarı gereklidir.",
+  "mcp.tavilyDescription":
+    "Tavily destekli web araması, içerik çıkarma, haritalama ve tarama.",
+  "mcp.exaDescription":
+    "Exa destekli web araması, sayfa getirme ve araştırma ajanları.",
+  "mcp.deepseekToolsDescription":
+    "DeepSeek'in yerleşik araçlarıyla arayın, sayfa getirin ve OCR yapın.",
+  "mcp.mediaGenerationDescription":
+    "Modellix ile görsel, video ve ses görevleri oluşturun ve izleyin.",
+  "mcp.decisionMakerDescription":
+    "Sohbetten Modellix Decision System One modellerini çağırın.",
+  "mcp.docsDescription": "Modellix belgelerinde arayın ve okuyun.",
+  "mcp.serverDescriptionLabel": "Açıklama",
+  "mcp.serverDescriptionPlaceholder": "Bu sunucu ne için kullanılır?",
+  "sidepanel.copyImage": "Görseli kopyala",
+  "sidepanel.downloadImage": "Görseli indir"
 } satisfies Record<TranslationKey, string>
 
 export default tr

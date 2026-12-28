@@ -147,7 +147,7 @@ const en = {
   "sidepanel.heroDescription":
     "Ask about the page you are reading, attach a file, or select text to include as context.",
   "sidepanel.providerNotConfigured":
-    "{provider} is not fully configured: {errors}",
+    "Complete the required settings to start chatting",
   "sidepanel.configureProvider":
     "Configure {provider} before sending a message. {errors}",
   "sidepanel.readPage": "Read Page",
@@ -220,7 +220,34 @@ const en = {
   "sidepanel.noConversations": "No saved conversations yet",
   "sidepanel.queuedHeading": "Queued ({count}) · sends after this reply",
   "sidepanel.removeQueuedTitle": "Remove queued message",
-  "llm.discount": "Discount"
+  "llm.discount": "Discount",
+  "general.shortcutsDescription":
+    "Open Chrome's shortcut settings to customize keyboard shortcuts for this extension.",
+  "general.shortcutsOpen": "Open shortcut settings",
+  "sidepanel.setupProviderSupport":
+    "Works with OpenRouter, OpenAI, Anthropic, Gemini, and other popular LLM providers.",
+  "mcp.modellixApiKeyLabel": "Modellix API Key",
+  "mcp.modellixKeyHelp":
+    "Your Modellix API key is sent as a Bearer token. Create one in the Modellix console.",
+  "mcp.modellixKeyPlaceholder": "mdlx-...",
+  "mcp.mediaGenerationDocs": "Media Generation MCP docs",
+  "mcp.decisionMakerDocs": "Decision MCP docs",
+  "validation.modellixKeyRequired": "A Modellix API key is required.",
+  "mcp.tavilyDescription":
+    "Web search, extraction, mapping, and crawling powered by Tavily.",
+  "mcp.exaDescription":
+    "Web search, page fetching, and research agents powered by Exa.",
+  "mcp.deepseekToolsDescription":
+    "Search, fetch pages, and run OCR with DeepSeek's built-in tools.",
+  "mcp.mediaGenerationDescription":
+    "Generate and track image, video, and audio tasks with Modellix.",
+  "mcp.decisionMakerDescription":
+    "Call Modellix Decision System One models from chat.",
+  "mcp.docsDescription": "Search and read Modellix documentation.",
+  "mcp.serverDescriptionLabel": "Description",
+  "mcp.serverDescriptionPlaceholder": "What is this server for?",
+  "sidepanel.copyImage": "Copy image",
+  "sidepanel.downloadImage": "Download image"
 } as const
 
 export default en

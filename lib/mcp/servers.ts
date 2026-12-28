@@ -1,10 +1,15 @@
 import { defaultTranslator, type Translator } from "@/lib/i18n"
 import { getBuiltinProvider } from "@/lib/mcp/builtin/registry"
 import {
+  BUILTIN_REMOTE_PROVIDERS,
+  getBuiltinRemoteProvider
+} from "@/lib/mcp/builtin/remote"
+import {
   McpError,
   type BuiltinExaConfig,
   type BuiltinLocalMcpConfig,
   type BuiltinMcpConfig,
+  type BuiltinRemoteMcpConfig,
   type BuiltinTavilyConfig,
   type KeyValueEntry,
   type McpServerConfig,
@@ -69,13 +74,28 @@ export function createDefaultDeepSeekToolsConfig(): BuiltinLocalMcpConfig {
   }
 }
 
+export function createDefaultBuiltinRemoteConfig(
+  providerId: string
+): BuiltinRemoteMcpConfig {
+  return {
+    id: providerId,
+    kind: "builtin-remote",
+    providerId,
+    enabled: false,
+    apiKey: ""
+  }
+}
+
 export function createDefaultMcpSettings(legacyApiKey = ""): McpSettings {
   return {
     version: 1,
     servers: [
       createDefaultTavilyConfig(legacyApiKey),
       createDefaultExaConfig(),
-      createDefaultDeepSeekToolsConfig()
+      createDefaultDeepSeekToolsConfig(),
+      ...BUILTIN_REMOTE_PROVIDERS.map((provider) =>
+        createDefaultBuiltinRemoteConfig(provider.id)
+      )
     ]
   }
 }
@@ -86,7 +106,8 @@ export function isBuiltinMcpConfig(
   return (
     config.kind === "builtin-tavily" ||
     config.kind === "builtin-exa" ||
-    config.kind === "builtin-local"
+    config.kind === "builtin-local" ||
+    config.kind === "builtin-remote"
   )
 }
 
@@ -121,10 +142,14 @@ export function normalizeMcpServerConfig(
   if (config.kind === "builtin-local") {
     return { ...config, apiKey: config.apiKey.trim() }
   }
+  if (config.kind === "builtin-remote") {
+    return { ...config, apiKey: config.apiKey.trim() }
+  }
   return {
     ...config,
     name: config.name.trim(),
     url: config.url.trim(),
+    description: (config.description || "").trim(),
     headers: normalizeEntries(config.headers),
     query: normalizeEntries(config.query)
   }
@@ -142,6 +167,7 @@ function normalizeRemoteConfig(value: unknown): RemoteMcpConfig | null {
     kind: "remote",
     name,
     url,
+    description: cleanString(item.description),
     enabled: Boolean(item.enabled),
     headers: normalizeEntries(item.headers),
     query: normalizeEntries(item.query)
@@ -159,6 +185,7 @@ export function normalizeMcpSettings(value: unknown): McpSettings {
   let tavily: BuiltinTavilyConfig | null = null
   let exa: BuiltinExaConfig | null = null
   let deepseekTools: BuiltinLocalMcpConfig | null = null
+  const builtinRemotes = new Map<string, BuiltinRemoteMcpConfig>()
 
   if (Array.isArray(raw.servers)) {
     for (const entry of raw.servers) {
@@ -169,12 +196,14 @@ export function normalizeMcpSettings(value: unknown): McpSettings {
         (item.kind !== "remote" &&
           item.kind !== "builtin-exa" &&
           item.kind !== "builtin-local" &&
+          item.kind !== "builtin-remote" &&
           item.id === "tavily")
       const isExa =
         item.kind === "builtin-exa" ||
         (item.kind !== "remote" &&
           item.kind !== "builtin-tavily" &&
           item.kind !== "builtin-local" &&
+          item.kind !== "builtin-remote" &&
           item.id === "exa")
       const isDeepSeekTools =
         (item.kind === "builtin-local" &&
@@ -182,8 +211,33 @@ export function normalizeMcpSettings(value: unknown): McpSettings {
         (item.kind !== "remote" &&
           item.kind !== "builtin-tavily" &&
           item.kind !== "builtin-exa" &&
+          item.kind !== "builtin-remote" &&
           item.providerId === undefined &&
           item.id === "deepseek-tools")
+      const builtinRemoteProvider =
+        item.kind === "builtin-remote"
+          ? getBuiltinRemoteProvider(
+              cleanString(item.providerId) || cleanString(item.id)
+            )
+          : item.kind !== "remote" &&
+              item.kind !== "builtin-tavily" &&
+              item.kind !== "builtin-exa" &&
+              item.kind !== "builtin-local"
+            ? getBuiltinRemoteProvider(cleanString(item.id))
+            : undefined
+
+      if (builtinRemoteProvider) {
+        if (!builtinRemotes.has(builtinRemoteProvider.id)) {
+          builtinRemotes.set(builtinRemoteProvider.id, {
+            id: builtinRemoteProvider.id,
+            kind: "builtin-remote",
+            providerId: builtinRemoteProvider.id,
+            enabled: Boolean(item.enabled),
+            apiKey: cleanString(item.apiKey)
+          })
+        }
+        continue
+      }
 
       if (isTavily) {
         if (tavily) continue
@@ -226,6 +280,7 @@ export function normalizeMcpSettings(value: unknown): McpSettings {
           remote.id === "tavily" ||
           remote.id === "exa" ||
           remote.id === "deepseek-tools" ||
+          getBuiltinRemoteProvider(remote.id) ||
           ids.has(remote.id)
         ) {
           remote.id = createMcpServerId()
@@ -242,6 +297,11 @@ export function normalizeMcpSettings(value: unknown): McpSettings {
       tavily || createDefaultTavilyConfig(),
       exa || createDefaultExaConfig(),
       deepseekTools || createDefaultDeepSeekToolsConfig(),
+      ...BUILTIN_REMOTE_PROVIDERS.map(
+        (provider) =>
+          builtinRemotes.get(provider.id) ||
+          createDefaultBuiltinRemoteConfig(provider.id)
+      ),
       ...servers
     ]
   }
@@ -253,6 +313,9 @@ export function getMcpServerUrl(config: McpServerConfig): string {
   if (config.kind === "builtin-local") {
     return getBuiltinProvider(config.providerId)?.endpoint || ""
   }
+  if (config.kind === "builtin-remote") {
+    return getBuiltinRemoteProvider(config.providerId)?.url || ""
+  }
   return config.url
 }
 
@@ -262,7 +325,30 @@ export function getMcpServerName(config: McpServerConfig): string {
   if (config.kind === "builtin-local") {
     return getBuiltinProvider(config.providerId)?.name || config.providerId
   }
+  if (config.kind === "builtin-remote") {
+    return (
+      getBuiltinRemoteProvider(config.providerId)?.name || config.providerId
+    )
+  }
   return config.name
+}
+
+export function getMcpServerDescription(
+  config: McpServerConfig,
+  t: Translator = defaultTranslator
+): string {
+  if (config.kind === "builtin-tavily") return t("mcp.tavilyDescription")
+  if (config.kind === "builtin-exa") return t("mcp.exaDescription")
+  if (config.kind === "builtin-local") {
+    return config.providerId === "deepseek-tools"
+      ? t("mcp.deepseekToolsDescription")
+      : ""
+  }
+  if (config.kind === "builtin-remote") {
+    const provider = getBuiltinRemoteProvider(config.providerId)
+    return provider ? t(provider.descriptionKey) : ""
+  }
+  return (config.description || "").trim()
 }
 
 export function validateHttpUrl(
@@ -356,6 +442,17 @@ export function validateMcpServerConfig(
         errors.push(t(provider.apiKeyRequiredKey))
       }
     }
+    if (
+      config.kind === "builtin-remote" &&
+      (options?.forEnable || options?.forVerify)
+    ) {
+      const provider = getBuiltinRemoteProvider(config.providerId)
+      if (!provider) {
+        errors.push(`Unknown built-in MCP provider: ${config.providerId}`)
+      } else if (provider.requiresApiKey && !config.apiKey.trim()) {
+        errors.push(t(provider.apiKeyRequiredKey))
+      }
+    }
     return errors
   }
 
@@ -375,7 +472,9 @@ export function buildMcpRequestHeaders(
   if (config.kind !== "remote") {
     const apiKey = config.apiKey.trim()
     if (!apiKey) return {}
-    return config.kind === "builtin-tavily" || config.kind === "builtin-local"
+    return config.kind === "builtin-tavily" ||
+      config.kind === "builtin-local" ||
+      config.kind === "builtin-remote"
       ? { Authorization: `Bearer ${apiKey}` }
       : { "x-api-key": apiKey }
   }

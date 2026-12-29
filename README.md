@@ -2,6 +2,8 @@
 
 A Chrome extension that puts a conversational AI assistant in your browser's side panel. Chat with AI models, read the current page, attach documents and media, and call MCP and built-in tools — all without leaving your current tab.
 
+**[Install from Chrome Web Store →](https://chromewebstore.google.com/detail/sidepanel-agent/dmlbhngdhcpnklccmladfelcicnefifa)**
+
 ## Features
 
 - **Side Panel Chat** — Click the extension icon to open an AI chat in the browser side panel
@@ -27,6 +29,8 @@ A Chrome extension that puts a conversational AI assistant in your browser's sid
 - **Multilingual Interface** — The side panel and Settings are available in 19 languages: 简体中文, 繁體中文, English, Français, Deutsch, Español, Italiano, Português, Polski, Русский, Türkçe, العربية, हिन्दी, 日本語, 한국어, Bahasa Melayu, Bahasa Indonesia, ไทย, and Tiếng Việt. The default follows your browser language, falling back to English when unsupported; Arabic uses a right-to-left layout
 
 ## Getting Started
+
+Install directly from the [Chrome Web Store](https://chromewebstore.google.com/detail/sidepanel-agent/dmlbhngdhcpnklccmladfelcicnefifa), or build from source below.
 
 ### Prerequisites
 

@@ -58,7 +58,7 @@ No test or lint scripts are configured; do not invent them.
 
 ## PR & commit conventions
 
-- Default branch: `master`; never push to it directly
+- Default branch: `master`
 - Commit messages follow the existing style: capitalized imperative summary (e.g. `Enhance README.md to ...`); recent commits also use conventional prefixes such as `chore:`
 - Keep `README.md` and `PRIVACY.md` in sync when changing features, permissions, or data handling
 

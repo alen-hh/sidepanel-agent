@@ -4,7 +4,7 @@ import type { ChatCompletionMessageParam } from "openai/resources/chat/completio
 
 const DEFAULT_MAX_STEPS = 10
 const ACTION_BLOCK_PATTERN = /```sidepanel-action[ \t]*\r?\n([\s\S]*?)```/g
-const DSML_TAG_PATTERN = /<\s*(\/?)\s*[|｜]\s*DSML\s*[|｜]\s*/gi
+const DSML_TAG_PATTERN = /<\s*(\/?)\s*[|｜]+\s*DSML\s*[|｜]+\s*/gi
 const DSML_INVOKE_PATTERN =
   /<DSML\|invoke\b([^>]*)>([\s\S]*?)<\/DSML\|invoke>/gi
 const DSML_PARAMETER_PATTERN =
@@ -66,6 +66,7 @@ export interface AgentLoopInput {
   model: string
   messages: ChatCompletionMessageParam[]
   actions?: AgentAction[]
+  systemPrompt?: string
   maxSteps?: number
   signal?: AbortSignal
 }
@@ -230,8 +231,12 @@ function parseActionRound(text: string): ParsedRound {
   return { kind: "action", name: parsed.name.trim(), input }
 }
 
-export function buildAgentSystemPrompt(actions: AgentAction[]) {
-  if (actions.length === 0) return BASE_SYSTEM_PROMPT
+export function buildAgentSystemPrompt(
+  actions: AgentAction[],
+  basePrompt?: string
+) {
+  const systemBase = basePrompt?.trim() || BASE_SYSTEM_PROMPT
+  if (actions.length === 0) return systemBase
 
   const catalog = actions.map((action) => ({
     name: action.name,
@@ -239,7 +244,7 @@ export function buildAgentSystemPrompt(actions: AgentAction[]) {
     inputSchema: action.inputSchema
   }))
 
-  return `${BASE_SYSTEM_PROMPT}
+  return `${systemBase}
 
 You can call external actions when they help answer the user. Only call actions listed below.
 To call an action, respond with only a single fenced block in this exact format:
@@ -316,7 +321,10 @@ export async function* runAgentLoop(
 ): AsyncGenerator<AgentEvent, void> {
   const actions = input.actions || []
   const messages: ChatCompletionMessageParam[] = [
-    { role: "system", content: buildAgentSystemPrompt(actions) },
+    {
+      role: "system",
+      content: buildAgentSystemPrompt(actions, input.systemPrompt)
+    },
     ...input.messages
   ]
 

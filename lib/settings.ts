@@ -26,6 +26,8 @@ export interface GeneralSettings {
   autoReadPageContext: boolean
   language: LanguagePreference
   followUpBehavior: FollowUpBehavior
+  asrApiKey: string
+  systemPrompt: string
 }
 
 export interface LlmSettings {
@@ -94,7 +96,9 @@ export function createDefaultGeneralSettings(): GeneralSettings {
     version: 1,
     autoReadPageContext: true,
     language: "auto",
-    followUpBehavior: "queue"
+    followUpBehavior: "queue",
+    asrApiKey: "",
+    systemPrompt: ""
   }
 }
 
@@ -114,7 +118,10 @@ export function normalizeGeneralSettings(value: unknown): GeneralSettings {
     language:
       language === "auto" || isLanguagePreference(language) ? language : "auto",
     followUpBehavior:
-      raw.followUpBehavior === "interrupt" ? "interrupt" : "queue"
+      raw.followUpBehavior === "interrupt" ? "interrupt" : "queue",
+    asrApiKey: cleanString(raw.asrApiKey),
+    systemPrompt:
+      typeof raw.systemPrompt === "string" ? raw.systemPrompt.trim() : ""
   }
 }
 

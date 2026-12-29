@@ -7,6 +7,11 @@ A Chrome extension that puts a conversational AI assistant in your browser's sid
 - **Side Panel Chat** — Click the extension icon to open an AI chat in the browser side panel
 - **Streaming Responses** — Token-by-token streaming output with Markdown rendering (code blocks, tables, lists, etc.). When MCP tools are available, the final answer is buffered and shown once the tool steps finish
 - **Stop Generation** — While a response or MCP tool step is running, a stop button appears next to the send button and aborts the request. Any output already streamed stays in the chat, and interrupted tool steps are marked as stopped
+- **Agent Identity (System Prompt)** — Customize the assistant's behavior, tone, and role in the **Agent** tab of Settings. Applied as the base system prompt for every conversation, with one-click reset to default
+- **Skills (`SKILL.md`)** — Define reusable `SKILL.md` instructions with optional custom YAML frontmatter metadata in the **Skills** tab (Write/Preview editor). Stored locally in `chrome.storage.local`, enabled skills are exposed as on-demand `skill__<id>` actions so the agent loads them only when relevant
+- **Voice Input (ASR)** — Switch between text and voice input in the side panel, record up to 20 seconds (16 kHz mono WAV, max 8 MiB), and transcribe automatically via DeepSeek ASR (`POST https://api.deepseek.com/v1/tools/asr`). Microphone permission is requested in a dedicated extension tab (`tabs/mic-permission.tsx`)
+- **Slash Commands (`/`)** — Type `/` in the message box to quickly pick an enabled MCP server or Skill
+- **Onboarding & Starter Prompts** — On first install, the extension opens `options.html#welcome` on the **LLM Providers** tab to guide setup. An empty side panel shows starter prompts (summarize this page, use `/` for MCP & Skills, and try voice input)
 - **Conversation History** — The 10 most recent conversations are stored locally in `chrome.storage.local`. Open them from the history button in the side panel header; click a conversation to load it and continue chatting, or delete one from the list
 - **Follow-up While Replying** — You can keep typing and sending while the assistant is still replying. By default follow-up messages are queued and sent automatically after the current reply finishes; set **Follow-up messages while replying** in **General** to **Send immediately** instead, which stops the current reply and sends the new message right away
 - **Multiple LLM Providers** — OpenRouter, Modellix (recommended), OpenAI, Anthropic, Gemini, Microsoft Azure, AWS Bedrock, xAI, DeepSeek, or any HTTPS OpenAI-compatible endpoint
@@ -56,13 +61,24 @@ The production bundle will be in `build/chrome-mv3-prod`.
 
 ## Configuration
 
-Click the ⚙️ settings icon in the side panel header (or right-click the extension icon → Options) to configure. Settings opens on the **General** tab and also has **LLM Providers** and **MCP Servers** tabs.
+Click the ⚙️ settings icon in the side panel header (or right-click the extension icon → Options) to configure. Settings opens on the **General** tab and also has **Agent**, **LLM Providers**, **MCP Servers**, and **Skills** tabs.
 
 ### General
 
 - **Automatically read current page as context** — Enabled by default. The active tab's page content is read and attached to messages, updating as you switch tabs, navigate, or refresh. After you remove the page context manually, automatic reading pauses until the next tab switch, navigation, refresh, **Read Page**, or re-enabling the switch.
 - **Follow-up messages while replying** — Controls what happens when you send a message while the assistant is still replying. **Queue** (default) sends the message automatically after the current reply finishes; **Send immediately** stops the current reply and sends the new message right away.
 - **Interface language** — Defaults to **Follow browser language**; unsupported browser languages fall back to English. You can also choose any of the 19 supported languages explicitly, which applies to both the side panel and Settings. Arabic displays right-to-left.
+- **Voice input (ASR)** — Configure your **DeepSeek ASR API Key** to transcribe voice recordings via `POST https://api.deepseek.com/v1/tools/asr`. Stored in `chrome.storage.sync`.
+- **Keyboard shortcuts** — Opens Chrome's extension shortcuts page to customize shortcuts for Sidepanel Agent.
+
+### Agent
+
+- **Identity** — Edit the base system prompt used for every conversation to define how the assistant behaves, its tone, and its role. Includes a **Reset to default** button.
+
+### Skills
+
+- **Reusable `SKILL.md` instructions** — Create, edit (with Write/Preview tabs), enable/disable, or delete skills with a title, description, optional custom metadata key-value pairs, and Markdown body.
+- Skills are stored locally in `chrome.storage.local` and loaded on demand by the agent when relevant.
 
 ### LLM Providers
 
@@ -88,6 +104,7 @@ Notes:
 - AWS Bedrock uses `https://bedrock-runtime.<region>.amazonaws.com/openai/v1/`.
 - The Custom Base URL is used exactly as entered; no `/v1` suffix is added automatically.
 - OpenRouter's Model ID defaults to `openrouter/free`.
+- DeepSeek's Model ID defaults to `deepseek-flash`.
 - Modellix's Model ID defaults to `~deepseek/deepseek-flash-latest`. Create an API key at [modellix.ai/console/api-key](https://modellix.ai/console/api-key).
 - If you used an earlier version with the single OpenRouter key and model, those values are migrated to the OpenRouter provider, and any old Tavily API key is carried over to the built-in Tavily MCP server. The built-in Tavily server stays disabled until you enable it; missing built-in servers are added automatically, with Exa enabled by default and DeepSeek Tools and the Modellix servers disabled by default.
 
@@ -134,7 +151,7 @@ Only one attachment can be included per message. Image, audio, and video files a
 ## Security and Usability
 
 - **No product account required** — You can use Sidepanel Agent directly with your own provider API keys, without registering or logging into a separate Sidepanel Agent account.
-- **Chrome account-level sync** — API keys, MCP server settings, model settings, and General settings (automatic page reading, follow-up message behavior, and interface language) are stored in `chrome.storage.sync`, so your configuration follows your signed-in Chrome profile across devices. Conversation history stays on this device in `chrome.storage.local` and is not synced.
+- **Chrome account-level sync** — API keys (LLM and DeepSeek ASR), MCP server settings, model settings, Agent identity (`systemPrompt`), and General settings (automatic page reading, follow-up message behavior, and interface language) are stored in `chrome.storage.sync`, so your configuration follows your signed-in Chrome profile across devices. Conversation history and Skills stay on this device in `chrome.storage.local` and are not synced.
 - **HTTPS only** — Because the extension keeps the `https://*/*` host permission, custom LLM endpoints and MCP servers must use HTTPS.
 - **No repeated setup on new devices** — When you switch to another device with the same Chrome account, your previously configured keys and settings are automatically available.
 

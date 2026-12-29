@@ -1,3 +1,4 @@
+import { SkillsSettingsSection } from "@/components/skills-settings"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -23,6 +24,7 @@ import {
 import { getBuiltinProvider } from "@/lib/mcp/builtin/registry"
 import { getBuiltinRemoteProvider } from "@/lib/mcp/builtin/remote"
 import { McpManager } from "@/lib/mcp/manager"
+import { BASE_SYSTEM_PROMPT } from "@/lib/prompt"
 import {
   createMcpServerId,
   describeMcpError,
@@ -72,18 +74,23 @@ import tavilyLogo from "data-base64:~assets/logos/mcp-servers/tavily.png"
 import {
   AlertCircle,
   Bot,
+  Brain,
   Check,
   CheckCircle,
   ChevronDown,
+  Coffee,
   Command,
   Eye,
   EyeOff,
   Github,
   Loader2,
+  Mic,
   Plus,
   RefreshCw,
   Server,
   Settings,
+  ShieldCheck,
+  Sparkles,
   Trash2,
   Wrench,
   X
@@ -99,11 +106,16 @@ import {
 import "globals.css"
 
 type ProviderDrafts = Partial<Record<ProviderId, ProviderConfig>>
-type SettingsTab = "general" | "llm" | "mcp"
-const SETTINGS_TABS: SettingsTab[] = ["general", "llm", "mcp"]
+type SettingsTab = "general" | "agent" | "llm" | "mcp" | "skills"
+const SETTINGS_TABS: SettingsTab[] = ["general", "agent", "llm", "mcp", "skills"]
+
+function isWelcomeFromLocation(): boolean {
+  return window.location.hash.replace(/^#/, "") === "welcome"
+}
 
 function getSettingsTabFromLocation(): SettingsTab | null {
   const fromHash = window.location.hash.replace(/^#/, "")
+  if (fromHash === "welcome") return "llm"
   if (SETTINGS_TABS.includes(fromHash as SettingsTab)) {
     return fromHash as SettingsTab
   }
@@ -1231,6 +1243,20 @@ function OptionsPage() {
   const [activeTab, setActiveTab] = useState<SettingsTab>(
     () => getSettingsTabFromLocation() ?? "general"
   )
+  const [showWelcome, setShowWelcome] = useState<boolean>(() =>
+    isWelcomeFromLocation()
+  )
+
+  const handleOpenSidePanel = async () => {
+    try {
+      const currentWindow = await chrome.windows.getCurrent()
+      if (currentWindow.id !== undefined && chrome.sidePanel?.open) {
+        await chrome.sidePanel.open({ windowId: currentWindow.id })
+      }
+    } catch {
+      // Some browsers restrict programmatic sidePanel.open without gesture context.
+    }
+  }
 
   useEffect(() => {
     const handleHashChange = () => {
@@ -1248,6 +1274,16 @@ function OptionsPage() {
     "idle" | "saving" | "saved" | "error"
   >("idle")
   const [generalError, setGeneralError] = useState<string | null>(null)
+  const [asrApiKeyDraft, setAsrApiKeyDraft] = useState("")
+  const [asrKeyVisible, setAsrKeyVisible] = useState(false)
+  const [asrSaving, setAsrSaving] = useState(false)
+  const [asrSaved, setAsrSaved] = useState(false)
+  const [asrError, setAsrError] = useState<string | null>(null)
+  const [systemPromptDraft, setSystemPromptDraft] =
+    useState(BASE_SYSTEM_PROMPT)
+  const [agentSaving, setAgentSaving] = useState(false)
+  const [agentSaved, setAgentSaved] = useState(false)
+  const [agentError, setAgentError] = useState<string | null>(null)
 
   const [provider, setProvider] = useState<ProviderId>("openrouter")
   const [drafts, setDrafts] = useState<ProviderDrafts>({})
@@ -1303,6 +1339,10 @@ function OptionsPage() {
       .then((settings) => {
         if (cancelled) return
         setGeneralSettings(settings.general)
+        setAsrApiKeyDraft(settings.general.asrApiKey || "")
+        setSystemPromptDraft(
+          settings.general.systemPrompt || BASE_SYSTEM_PROMPT
+        )
         setProvider(settings.llm.provider)
         setDrafts(settings.llm.providers)
         setSavedProviders(settings.llm.providers)
@@ -1434,6 +1474,48 @@ function OptionsPage() {
       setGeneralError(
         error instanceof Error ? error.message : t("general.saveError")
       )
+    }
+  }
+
+  const handleSaveAsrKey = async () => {
+    setAsrSaving(true)
+    setAsrSaved(false)
+    setAsrError(null)
+    try {
+      const saved = await saveGeneralSettings({
+        ...generalSettings,
+        asrApiKey: asrApiKeyDraft.trim()
+      })
+      setGeneralSettings(saved)
+      setAsrApiKeyDraft(saved.asrApiKey)
+      setAsrSaved(true)
+    } catch (error) {
+      setAsrError(
+        error instanceof Error ? error.message : t("general.saveError")
+      )
+    } finally {
+      setAsrSaving(false)
+    }
+  }
+
+  const handleSaveAgent = async () => {
+    setAgentSaving(true)
+    setAgentSaved(false)
+    setAgentError(null)
+    try {
+      const saved = await saveGeneralSettings({
+        ...generalSettings,
+        systemPrompt: systemPromptDraft.trim()
+      })
+      setGeneralSettings(saved)
+      setSystemPromptDraft(saved.systemPrompt || BASE_SYSTEM_PROMPT)
+      setAgentSaved(true)
+    } catch (error) {
+      setAgentError(
+        error instanceof Error ? error.message : t("general.saveError")
+      )
+    } finally {
+      setAgentSaving(false)
     }
   }
 
@@ -1694,11 +1776,12 @@ function OptionsPage() {
       const exists = previous.servers.some(
         (server) => server.id === normalized.id
       )
+      const configToSave = setServerEnabled(normalized, true)
       const nextServers = exists
         ? previous.servers.map((server) =>
-            server.id === normalized.id ? normalized : server
+            server.id === normalized.id ? configToSave : server
           )
-        : [...previous.servers, normalized]
+        : [...previous.servers, configToSave]
       const nextSettings: McpSettings = {
         version: 1,
         servers: nextServers
@@ -1718,7 +1801,7 @@ function OptionsPage() {
 
       const savedConfig =
         saved.servers.find((server) => server.id === normalized.id) ||
-        normalized
+        configToSave
       managerRef.current?.invalidate(savedConfig.id)
 
       setServerErrors((prev) => {
@@ -1852,14 +1935,26 @@ function OptionsPage() {
               </p>
             </div>
           </div>
-          <a
-            href="https://github.com/alen-hh/sidepanel-agent"
-            target="_blank"
-            rel="noreferrer"
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            title="GitHub">
-            <Github className="h-5 w-5" />
-          </a>
+          <div className="flex items-center gap-2">
+            <a
+              href="https://ko-fi.com/I4A32DC5Y3"
+              target="_blank"
+              rel="noreferrer noopener"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#ea723f] px-3 text-xs font-medium text-white shadow-sm transition-colors hover:bg-[#d96432]"
+              title="Buy me a coffee">
+              <Coffee className="h-4 w-4" />
+              <span>Buy me a coffee</span>
+            </a>
+            <a
+              href="https://github.com/alen-hh/sidepanel-agent"
+              target="_blank"
+              rel="noreferrer noopener"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#24292f] px-3 text-xs font-medium text-white shadow-sm transition-colors hover:bg-[#1b1f23]"
+              title="Star on GitHub">
+              <Github className="h-4 w-4" />
+              <span>Star</span>
+            </a>
+          </div>
         </div>
 
         <div className="flex flex-col gap-6 md:flex-row md:items-start">
@@ -1882,6 +1977,22 @@ function OptionsPage() {
               }>
               <Settings className="h-4 w-4 shrink-0" />
               {t("tab.general")}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="settings-tab-agent"
+              aria-selected={activeTab === "agent"}
+              aria-controls="settings-panel-agent"
+              onClick={() => setActiveTab("agent")}
+              className={
+                "flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm font-medium transition-colors " +
+                (activeTab === "agent"
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground")
+              }>
+              <Brain className="h-4 w-4 shrink-0" />
+              {t("tab.agent")}
             </button>
             <button
               type="button"
@@ -1915,14 +2026,65 @@ function OptionsPage() {
               <Wrench className="h-4 w-4 shrink-0" />
               {t("tab.mcp")}
             </button>
+            <button
+              type="button"
+              role="tab"
+              id="settings-tab-skills"
+              aria-selected={activeTab === "skills"}
+              aria-controls="settings-panel-skills"
+              onClick={() => setActiveTab("skills")}
+              className={
+                "flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm font-medium transition-colors " +
+                (activeTab === "skills"
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground")
+              }>
+              <Sparkles className="h-4 w-4 shrink-0" />
+              {t("tab.skills")}
+            </button>
           </div>
           <div className="min-w-0 flex-1">
+            {showWelcome && (
+              <div className="mb-6 max-w-2xl rounded-xl border border-primary/20 bg-primary/5 p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                      <Sparkles className="h-4 w-4 text-primary" />
+                      {t("welcome.title")}
+                    </div>
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      {t("welcome.description")}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowWelcome(false)}
+                    className="shrink-0 rounded-full p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                    aria-label={t("common.close")}>
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                    <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                    {t("welcome.privacy")}
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => void handleOpenSidePanel()}>
+                    {t("welcome.openSidepanel")}
+                  </Button>
+                </div>
+              </div>
+            )}
+
             {activeTab === "general" && (
               <div
                 role="tabpanel"
                 id="settings-panel-general"
                 aria-labelledby="settings-tab-general"
-                className="max-w-2xl">
+                className="max-w-2xl space-y-6">
                 <section className="space-y-6 rounded-xl border p-6">
                   <div className="flex items-center gap-2 text-sm font-medium">
                     <Settings className="h-4 w-4" />
@@ -2048,6 +2210,83 @@ function OptionsPage() {
                       <span className="min-w-0 break-words">
                         {generalError || t("general.saveError")}
                       </span>
+                    </div>
+                  )}
+                </section>
+
+                <section className="space-y-4 rounded-xl border p-6">
+                  <div className="flex items-center gap-2 text-sm font-medium">
+                    <Mic className="h-4 w-4" />
+                    {t("general.voiceHeading")}
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="deepseek-asr-api-key">
+                      {t("general.voiceApiKeyLabel")}
+                    </Label>
+                    <div className="relative">
+                      <Input
+                        id="deepseek-asr-api-key"
+                        type={asrKeyVisible ? "text" : "password"}
+                        value={asrApiKeyDraft}
+                        onChange={(event) => {
+                          setAsrApiKeyDraft(event.target.value)
+                          setAsrSaved(false)
+                          setAsrError(null)
+                        }}
+                        placeholder={t("general.voiceApiKeyPlaceholder")}
+                        className="pr-10 font-mono text-xs"
+                        autoComplete="off"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setAsrKeyVisible((current) => !current)}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
+                        aria-label={
+                          asrKeyVisible ? t("common.hide") : t("common.show")
+                        }>
+                        {asrKeyVisible ? (
+                          <EyeOff className="h-4 w-4" />
+                        ) : (
+                          <Eye className="h-4 w-4" />
+                        )}
+                      </button>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {t("general.voiceApiKeyDescription")}{" "}
+                      <a
+                        href="https://api-docs.deepseek.com/zh-cn/api/asr/"
+                        target="_blank"
+                        rel="noreferrer noopener"
+                        className="underline underline-offset-2 hover:text-foreground">
+                        api-docs.deepseek.com
+                      </a>
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => void handleSaveAsrKey()}
+                      disabled={asrSaving}>
+                      {asrSaving && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      )}
+                      {t("common.save")}
+                    </Button>
+                    {asrSaved && (
+                      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                        <CheckCircle className="h-3.5 w-3.5 text-emerald-500" />
+                        {t("common.saved")}
+                      </span>
+                    )}
+                  </div>
+
+                  {asrError && (
+                    <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
+                      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      <span className="min-w-0 break-words">{asrError}</span>
                     </div>
                   )}
                 </section>
@@ -2224,6 +2463,82 @@ function OptionsPage() {
                 </section>
               </div>
             )}
+
+            {activeTab === "agent" && (
+              <div
+                role="tabpanel"
+                id="settings-panel-agent"
+                aria-labelledby="settings-tab-agent"
+                className="max-w-2xl">
+                <section className="space-y-4 rounded-xl border p-6">
+                  <div className="flex items-center gap-2 text-sm font-medium">
+                    <Brain className="h-4 w-4" />
+                    {t("agent.heading")}
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="agent-identity-prompt">
+                      {t("agent.identityLabel")}
+                    </Label>
+                    <textarea
+                      id="agent-identity-prompt"
+                      value={systemPromptDraft}
+                      onChange={(event) => {
+                        setSystemPromptDraft(event.target.value)
+                        setAgentSaved(false)
+                        setAgentError(null)
+                      }}
+                      placeholder={t("agent.identityPlaceholder")}
+                      rows={8}
+                      className="min-h-[180px] w-full resize-y rounded-lg border border-input bg-background px-3 py-2.5 text-sm leading-relaxed shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      {t("agent.identityDescription")}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => void handleSaveAgent()}
+                      disabled={agentSaving}>
+                      {agentSaving && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      )}
+                      {t("common.save")}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setSystemPromptDraft(BASE_SYSTEM_PROMPT)
+                        setAgentSaved(false)
+                        setAgentError(null)
+                      }}
+                      disabled={agentSaving}>
+                      {t("agent.resetDefault")}
+                    </Button>
+                    {agentSaved && (
+                      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                        <CheckCircle className="h-3.5 w-3.5 text-emerald-500" />
+                        {t("common.saved")}
+                      </span>
+                    )}
+                  </div>
+
+                  {agentError && (
+                    <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
+                      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      <span className="min-w-0 break-words">{agentError}</span>
+                    </div>
+                  )}
+                </section>
+              </div>
+            )}
+
+            {activeTab === "skills" && <SkillsSettingsSection />}
 
             {activeTab === "mcp" && (
               <div

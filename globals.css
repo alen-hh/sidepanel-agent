@@ -261,3 +261,24 @@ textarea::-webkit-scrollbar-button {
 .markdown-body em {
   font-style: italic;
 }
+
+.markdown-media-wrap {
+  margin: 0.5em 0;
+  max-width: 100%;
+}
+
+.markdown-media-wrap video {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  max-height: 360px;
+  border-radius: 8px;
+  background-color: #000;
+}
+
+.markdown-media-wrap audio {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: 40px;
+}

@@ -36,6 +36,39 @@ const fr = {
   "tab.general": "Général",
   "tab.llm": "Fournisseurs LLM",
   "tab.mcp": "Serveurs MCP",
+  "tab.skills": "Skills",
+  "tab.agent": "Agent",
+  "agent.heading": "Agent",
+  "agent.identityLabel": "Identity",
+  "agent.identityDescription":
+    "Define how the assistant behaves, its tone, and its role. Applied as the base system prompt for every conversation.",
+  "agent.identityPlaceholder": "Describe the assistant\x27s identity and instructions…",
+  "agent.resetDefault": "Reset to default",
+  "skills.heading": "Skills (SKILL.md)",
+  "skills.description":
+    "Define reusable SKILL.md instructions that the agent can load on demand when relevant.",
+  "skills.add": "New Skill",
+  "skills.edit": "Edit Skill",
+  "skills.empty": "No skills yet. Click \"New Skill\" to create one.",
+  "skills.titleLabel": "Title",
+  "skills.titlePlaceholder": "e.g. PR Reviewer",
+  "skills.descriptionLabel": "Description",
+  "skills.descriptionPlaceholder": "Briefly describe when the agent should use this skill",
+  "skills.metadataLabel": "Custom metadata",
+  "skills.addMetadata": "Add field",
+  "skills.metadataKeyPlaceholder": "Key (e.g. author)",
+  "skills.metadataValuePlaceholder": "Value",
+  "skills.bodyLabel": "Body (Markdown)",
+  "skills.bodyPlaceholder": "# Instructions\n\nWrite your SKILL.md guidelines here…",
+  "skills.writeTab": "Write",
+  "skills.previewTab": "Preview",
+  "skills.previewEmpty": "Nothing to preview yet.",
+  "skills.titleRequired": "Title is required.",
+  "skills.descriptionRequired": "Description is required.",
+  "skills.saveError": "Failed to save skills.",
+  "skills.enableSkill": "Enable {skill}",
+  "skills.deleteConfirm": "Click again to delete",
+  "skills.loadedSummary": "Loaded {count} skill(s)",
   "general.heading": "Général",
   "general.autoReadLabel":
     "Lire automatiquement la page actuelle comme contexte",
@@ -184,6 +217,9 @@ const fr = {
   "sidepanel.stopGenerating": "Arrêter la génération",
   "sidepanel.stoppedResponse": "Génération arrêtée",
   "sidepanel.stoppedStep": "{label} arrêté",
+  "sidepanel.toolCallSingle": "1 appel d'outil",
+  "sidepanel.toolCallsCount": "{count} appels d'outils",
+  "sidepanel.toolCallsFailed": "{count} échec(s)",
   "sidepanel.uploadTooLarge":
     "Fichier trop volumineux. La taille maximale est de {size}MB.",
   "sidepanel.uploadUnsupported":
@@ -236,6 +272,8 @@ const fr = {
   "sidepanel.newChatTitle": "Nouvelle discussion",
   "sidepanel.conversationsTitle": "Conversations",
   "sidepanel.noConversations": "Aucune conversation enregistrée",
+  "sidepanel.conversationsLimitHint":
+    "Seules les {count} conversations les plus récentes sont enregistrées localement",
   "sidepanel.queuedHeading":
     "En file d'attente ({count}) · envoyé après cette réponse",
   "sidepanel.removeQueuedTitle": "Retirer le message en file d'attente",
@@ -243,6 +281,51 @@ const fr = {
   "general.shortcutsDescription":
     "Ouvrez les paramètres de raccourcis de Chrome pour personnaliser les raccourcis clavier de cette extension.",
   "general.shortcutsOpen": "Ouvrir les paramètres de raccourcis",
+  "general.voiceHeading": "Voice input (ASR)",
+  "general.voiceApiKeyLabel": "DeepSeek ASR API Key",
+  "general.voiceApiKeyPlaceholder": "sk-...",
+  "general.voiceApiKeyDescription":
+    "Used to transcribe voice recordings via DeepSeek ASR (POST /v1/tools/asr). Stored in Chrome sync storage.",
+  "sidepanel.voiceModeTitle": "Switch to voice input",
+  "sidepanel.textModeTitle": "Switch to text input",
+  "sidepanel.voiceStartRecording": "Click to start recording",
+  "sidepanel.voiceStopAndSend": "Stop & send",
+  "sidepanel.voiceMaxDuration": "Up to {seconds}s",
+  "sidepanel.voiceCountdownHint":
+    "{seconds}s left · Press Enter or click to stop & send",
+  "sidepanel.voiceTranscribing": "Transcribing…",
+  "sidepanel.voiceApiKeyMissing":
+    "Configure DeepSeek ASR API Key in Settings to use voice input",
+  "sidepanel.voiceEmptyResult": "No speech detected. Please try again.",
+  "sidepanel.voiceErrorPrefix": "Voice input failed: {error}",
+  "sidepanel.voiceCancelRecording": "Cancel recording",
+  "sidepanel.slashMcpGroup": "MCP Servers",
+  "sidepanel.slashSkillGroup": "Skills",
+  "sidepanel.slashEmpty": "No enabled MCP servers or skills match",
+  "welcome.title": "Welcome to Sidepanel Agent",
+  "welcome.description":
+    "Pick an LLM provider and enter your API key and model to start chatting. MCP servers, Skills, and Voice Input are optional and can be set up anytime.",
+  "welcome.privacy":
+    "All API keys, conversations, and skills stay locally in your browser — never sent to any third-party server.",
+  "welcome.openSidepanel": "Open side panel",
+  "sidepanel.starterSummarizeTitle": "Summarize this page",
+  "sidepanel.starterSummarizeDesc": "Extract the key points from the active tab",
+  "sidepanel.starterSummarizePrompt":
+    "Please summarize the key points of this page.",
+  "sidepanel.starterSlashTitle": "Use / for MCP & Skills",
+  "sidepanel.starterSlashDesc": "Pick an enabled server or skill",
+  "sidepanel.starterVoiceTitle": "Try voice input",
+  "sidepanel.starterVoiceDesc": "Record up to 20s and send automatically",
+  "sidepanel.voicePermissionRequired":
+    "Please allow microphone access in the newly opened tab, then try again.",
+  "micPermission.title": "Microphone Permission",
+  "micPermission.requesting":
+    "Please click \"Allow\" in the browser prompt to enable voice input.",
+  "micPermission.granted":
+    "Microphone access granted! You can return to Sidepanel Agent.",
+  "micPermission.denied":
+    "Microphone access was denied or dismissed. Allow it in Chrome and click below to retry.",
+  "micPermission.button": "Grant microphone access",
   "sidepanel.setupProviderSupport":
     "Compatible avec OpenRouter, OpenAI, Anthropic, Gemini et d'autres fournisseurs de LLM populaires.",
   "mcp.modellixApiKeyLabel": "Clé API Modellix",

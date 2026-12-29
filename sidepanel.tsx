@@ -5,6 +5,13 @@ import {
   type AgentEvent
 } from "@/lib/agent/loop"
 import { createMcpActions } from "@/lib/agent/mcp-actions"
+import { createSkillActions } from "@/lib/agent/skill-actions"
+import {
+  MAX_RECORDING_SECONDS,
+  startWavRecorder,
+  transcribeWithDeepSeekAsr,
+  type WavRecorder
+} from "@/lib/asr"
 import {
   buildAttachmentContentPart,
   getFileExtension,
@@ -40,7 +47,10 @@ import {
   type ProviderConfig
 } from "@/lib/llm/providers"
 import { McpManager } from "@/lib/mcp/manager"
-import { createDefaultMcpSettings } from "@/lib/mcp/servers"
+import {
+  createDefaultMcpSettings,
+  getMcpServerName
+} from "@/lib/mcp/servers"
 import { buildUserPrompt, type PromptUserMessage } from "@/lib/prompt"
 import {
   createDefaultGeneralSettings,
@@ -49,25 +59,30 @@ import {
   subscribeSettings,
   type AppSettings
 } from "@/lib/settings"
+import { loadSkills, subscribeSkills, type SkillRecord } from "@/lib/skills"
 import appLogo from "data-base64:~assets/logo.png"
 import {
   AlertCircle,
   Bot,
   Brain,
   Check,
+  ChevronDown,
   Copy,
   FileText,
   Film,
   Globe,
   History,
   Image as ImageIcon,
+  Keyboard,
   KeyRound,
   Loader2,
+  Mic,
   Music,
   Paperclip,
   Plus,
   Send,
   Settings,
+  Sparkles,
   Square,
   TextCursor,
   Trash2,
@@ -344,6 +359,21 @@ function downloadBlob(blob: Blob, filename: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
+const VIDEO_EXT_RE = /\.(mp4|webm|mov|m4v|ogv)$/i
+const AUDIO_EXT_RE = /\.(mp3|wav|m4a|ogg|opus|aac|flac)$/i
+
+function getMediaKindFromUrl(rawUrl: string): "video" | "audio" | null {
+  try {
+    const parsed = new URL(rawUrl)
+    if (parsed.protocol !== "https:") return null
+    if (VIDEO_EXT_RE.test(parsed.pathname)) return "video"
+    if (AUDIO_EXT_RE.test(parsed.pathname)) return "audio"
+    return null
+  } catch {
+    return null
+  }
+}
+
 function RenderedMarkdown({ content }: { content: string }) {
   const { t } = useI18n()
   const containerRef = useRef<HTMLDivElement>(null)
@@ -389,6 +419,54 @@ function RenderedMarkdown({ content }: { content: string }) {
 
       actions.append(copyButton, downloadButton)
       wrapper.appendChild(actions)
+    }
+
+    const anchors = Array.from(
+      container.querySelectorAll<HTMLAnchorElement>("a[href]")
+    )
+    const renderedMediaUrls = new Set(
+      Array.from(
+        container.querySelectorAll<HTMLElement>("[data-media-src]")
+      ).map((el) => el.dataset.mediaSrc || "")
+    )
+    for (const anchor of anchors) {
+      const href = anchor.getAttribute("href")
+      if (!href) continue
+      const mediaKind = getMediaKindFromUrl(href)
+      if (!mediaKind) continue
+      anchor.target = "_blank"
+      anchor.rel = "noreferrer noopener"
+      if (anchor.dataset.mediaEnhanced === "true" || renderedMediaUrls.has(href)) {
+        continue
+      }
+      anchor.dataset.mediaEnhanced = "true"
+      renderedMediaUrls.add(href)
+
+      const wrapper = document.createElement("div")
+      wrapper.className = "markdown-media-wrap"
+      wrapper.dataset.mediaSrc = href
+
+      if (mediaKind === "video") {
+        const video = document.createElement("video")
+        video.src = href
+        video.controls = true
+        video.playsInline = true
+        video.preload = "metadata"
+        wrapper.appendChild(video)
+      } else {
+        const audio = document.createElement("audio")
+        audio.src = href
+        audio.controls = true
+        audio.preload = "metadata"
+        wrapper.appendChild(audio)
+      }
+
+      const host = anchor.closest("p, li, blockquote")
+      if (host && host.parentNode) {
+        host.after(wrapper)
+      } else {
+        anchor.after(wrapper)
+      }
     }
   }, [html, t])
 
@@ -471,44 +549,101 @@ function stepLabel(step: StepInfo, t: Translator) {
 
 function StepChips({ steps }: { steps: StepInfo[] }) {
   const { t } = useI18n()
+  const [expanded, setExpanded] = useState(false)
+
+  const runningStep = [...steps]
+    .reverse()
+    .find((step) => step.status === "running")
+  const errorCount = steps.filter((step) => step.status === "error").length
+  const hasStopped = steps.some((step) => step.status === "stopped")
+  const allSkills = steps.every((step) => step.serverName === "Skill")
+
+  const statusIcon = runningStep ? (
+    <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
+  ) : errorCount > 0 ? (
+    <AlertCircle className="h-3 w-3 shrink-0 text-red-500" />
+  ) : hasStopped ? (
+    <Square className="h-3 w-3 shrink-0 fill-current text-muted-foreground" />
+  ) : (
+    <Check className="h-3 w-3 shrink-0 text-emerald-500" />
+  )
+
+  const baseText = runningStep
+    ? t("sidepanel.runningStep", { label: stepLabel(runningStep, t) })
+    : allSkills
+      ? t("skills.loadedSummary", { count: steps.length })
+      : steps.length === 1
+        ? t("sidepanel.toolCallSingle")
+        : t("sidepanel.toolCallsCount", { count: steps.length })
+  const summaryText =
+    !runningStep && errorCount > 0
+      ? baseText + " · " + t("sidepanel.toolCallsFailed", { count: errorCount })
+      : baseText
+
   return (
-    <div className="flex flex-wrap gap-1.5">
-      {steps.map((step) => {
-        const label = stepLabel(step, t)
-        const statusIcon =
-          step.status === "running" ? (
-            <Loader2 className="h-3 w-3 animate-spin" />
-          ) : step.status === "error" ? (
-            <AlertCircle className="h-3 w-3 text-red-500" />
-          ) : step.status === "stopped" ? (
-            <Square className="h-3 w-3 fill-current text-muted-foreground" />
-          ) : (
-            <Check className="h-3 w-3 text-emerald-500" />
-          )
-        const statusText =
-          step.status === "running"
-            ? t("sidepanel.runningStep", { label })
-            : step.status === "error"
-              ? t("sidepanel.failedStep", { label })
-              : step.status === "stopped"
-                ? t("sidepanel.stoppedStep", { label })
-                : t("sidepanel.completedStep", { label })
-        return (
-          <span
-            key={step.key}
-            title={step.error ? step.error.slice(0, 500) : undefined}
-            className={
-              "inline-flex max-w-full items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs " +
-              (step.status === "error"
-                ? "bg-red-50 text-red-600 dark:bg-red-950 dark:text-red-400"
-                : "bg-muted text-muted-foreground")
-            }>
-            {statusIcon}
-            <Wrench className="h-3 w-3 shrink-0" />
-            <span className="truncate">{statusText}</span>
-          </span>
-        )
-      })}
+    <div className="max-w-full overflow-hidden rounded-lg bg-muted text-xs text-muted-foreground">
+      <button
+        type="button"
+        onClick={() => setExpanded((current) => !current)}
+        aria-expanded={expanded}
+        className="flex w-full min-w-0 items-center gap-1.5 px-2.5 py-1 text-start transition-colors hover:bg-muted-foreground/10">
+        {statusIcon}
+        {allSkills ? (
+          <Sparkles className="h-3 w-3 shrink-0 text-amber-500" />
+        ) : (
+          <Wrench className="h-3 w-3 shrink-0" />
+        )}
+        <span className="min-w-0 truncate">{summaryText}</span>
+        <ChevronDown
+          className={
+            "ms-auto h-3 w-3 shrink-0 transition-transform duration-150 " +
+            (expanded ? "rotate-180" : "")
+          }
+        />
+      </button>
+      {expanded && (
+        <div className="flex flex-col gap-1 border-t border-border/60 px-2.5 py-1.5">
+          {steps.map((step) => {
+            const label = stepLabel(step, t)
+            const isSkill = step.serverName === "Skill"
+            const itemIcon =
+              step.status === "running" ? (
+                <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
+              ) : step.status === "error" ? (
+                <AlertCircle className="h-3 w-3 shrink-0 text-red-500" />
+              ) : step.status === "stopped" ? (
+                <Square className="h-3 w-3 shrink-0 fill-current text-muted-foreground" />
+              ) : (
+                <Check className="h-3 w-3 shrink-0 text-emerald-500" />
+              )
+            const statusText =
+              step.status === "running"
+                ? t("sidepanel.runningStep", { label })
+                : step.status === "error"
+                  ? t("sidepanel.failedStep", { label })
+                  : step.status === "stopped"
+                    ? t("sidepanel.stoppedStep", { label })
+                    : t("sidepanel.completedStep", { label })
+            return (
+              <span
+                key={step.key}
+                title={step.error ? step.error.slice(0, 500) : undefined}
+                className={
+                  "flex min-w-0 items-center gap-1.5 " +
+                  (step.status === "error"
+                    ? "text-red-600 dark:text-red-400"
+                    : "text-muted-foreground")
+                }>
+                {itemIcon}
+                {isSkill && (
+                  <Sparkles className="h-3 w-3 shrink-0 text-amber-500" />
+                )}
+                <span className="min-w-0 truncate">{statusText}</span>
+              </span>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }
@@ -561,6 +696,25 @@ function NoticeCard({ notice }: { notice: Notice }) {
   )
 }
 
+const USER_REF_HEADER_RE = /^((?:\[Use (?:Skill|MCP): [^\]]+\][ \t]*)+)(?:\r?\n)?/
+const USER_REF_ITEM_RE = /\[Use (Skill|MCP): ([^\]]+)\]/g
+
+function parseUserRefs(content: string): {
+  refs: Array<{ kind: "skill" | "mcp"; name: string }>
+  body: string
+} {
+  const match = content.match(USER_REF_HEADER_RE)
+  if (!match) return { refs: [], body: content }
+  const refs: Array<{ kind: "skill" | "mcp"; name: string }> = []
+  for (const item of match[1].matchAll(USER_REF_ITEM_RE)) {
+    refs.push({
+      kind: item[1] === "Skill" ? "skill" : "mcp",
+      name: item[2].trim()
+    })
+  }
+  return { refs, body: content.slice(match[0].length) }
+}
+
 function MessageBubble({
   message,
   isStreaming,
@@ -572,7 +726,12 @@ function MessageBubble({
 }) {
   const { t } = useI18n()
   const isUser = message.role === "user"
-  const hasContent = message.content.length > 0
+  const parsedUser = useMemo(
+    () => (isUser ? parseUserRefs(message.content) : null),
+    [isUser, message.content]
+  )
+  const displayContent = isUser ? parsedUser!.body : message.content
+  const hasContent = displayContent.length > 0
   const hasSteps = Boolean(message.steps && message.steps.length > 0)
 
   return (
@@ -654,6 +813,31 @@ function MessageBubble({
             </div>
           )}
 
+          {isUser && parsedUser && parsedUser.refs.length > 0 && (
+            <div className="flex flex-wrap justify-end gap-1.5">
+              {parsedUser.refs.map((ref, idx) => {
+                const isSkill = ref.kind === "skill"
+                return (
+                  <span
+                    key={ref.kind + ":" + ref.name + ":" + idx}
+                    className={
+                      "inline-flex max-w-[200px] items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium " +
+                      (isSkill
+                        ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
+                        : "border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-200")
+                    }>
+                    {isSkill ? (
+                      <Sparkles className="h-3 w-3 shrink-0" />
+                    ) : (
+                      <Wrench className="h-3 w-3 shrink-0" />
+                    )}
+                    <span className="truncate">{ref.name}</span>
+                  </span>
+                )
+              })}
+            </div>
+          )}
+
           {(hasContent || (!isUser && isStreaming && !message.notice)) && (
             <div
               className={
@@ -664,7 +848,7 @@ function MessageBubble({
               }>
               {isUser ? (
                 <div className="whitespace-pre-wrap break-words">
-                  {message.content}
+                  {displayContent}
                 </div>
               ) : hasContent ? (
                 <div className="markdown-body min-w-0 overflow-hidden break-words">
@@ -704,6 +888,18 @@ function SidePanelChat() {
   const [historyOpen, setHistoryOpen] = useState(false)
   const [historyDragOffset, setHistoryDragOffset] = useState(0)
   const [historyDragging, setHistoryDragging] = useState(false)
+  const [inputMode, setInputMode] = useState<"text" | "voice">("text")
+  const [voiceState, setVoiceState] = useState<
+    "idle" | "recording" | "transcribing"
+  >("idle")
+  const [voiceSecondsLeft, setVoiceSecondsLeft] = useState(
+    MAX_RECORDING_SECONDS
+  )
+  const [voiceError, setVoiceError] = useState<string | null>(null)
+  const wavRecorderRef = useRef<WavRecorder | null>(null)
+  const voiceTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const voiceAbortRef = useRef<AbortController | null>(null)
+  const voiceStoppingRef = useRef(false)
   const historyDragRef = useRef<{
     pointerId: number
     startY: number
@@ -747,6 +943,42 @@ function SidePanelChat() {
 
   const mcpManagerRef = useRef<McpManager | null>(null)
   if (!mcpManagerRef.current) mcpManagerRef.current = new McpManager()
+  const [skills, setSkills] = useState<SkillRecord[]>([])
+  const skillsRef = useRef<SkillRecord[]>([])
+  const [selectedSlashRefs, setSelectedSlashRefs] = useState<
+    Array<{
+      key: string
+      id: string
+      kind: "mcp" | "skill"
+      name: string
+      description?: string
+    }>
+  >([])
+  const [slashMenuOpen, setSlashMenuOpen] = useState(false)
+  const [slashQuery, setSlashQuery] = useState("")
+  const [slashTriggerStart, setSlashTriggerStart] = useState<number | null>(
+    null
+  )
+  const [slashActiveIndex, setSlashActiveIndex] = useState(0)
+
+  useEffect(() => {
+    let cancelled = false
+    loadSkills()
+      .then((items) => {
+        if (cancelled) return
+        skillsRef.current = items
+        setSkills(items)
+      })
+      .catch(() => {})
+    const unsubscribe = subscribeSkills((items) => {
+      skillsRef.current = items
+      setSkills(items)
+    })
+    return () => {
+      cancelled = true
+      unsubscribe()
+    }
+  }, [])
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -1295,7 +1527,10 @@ function SidePanelChat() {
           )
         }
 
-        const actions = createMcpActions(discovery.servers)
+        const actions = [
+          ...createMcpActions(discovery.servers),
+          ...createSkillActions(skillsRef.current)
+        ]
         setLoadingStatus(null)
 
         const client = createLlmClient(providerId, providerConfig)
@@ -1306,6 +1541,7 @@ function SidePanelChat() {
           model: providerConfig.model.trim(),
           messages: apiMessages,
           actions,
+          systemPrompt: settings.general.systemPrompt,
           signal: controller.signal
         })) {
           if (
@@ -1418,12 +1654,26 @@ function SidePanelChat() {
     })()
   }
 
-  function sendMessage() {
-    const text = input.trim()
-    if (!text || !settingsLoaded) return
+  function sendMessage(overrideText?: string) {
+    const rawText = (overrideText ?? input).trim()
+    if (!rawText || !settingsLoaded) return
+
+    const refHints = selectedSlashRefs.map((ref) =>
+      ref.kind === "skill"
+        ? `[Use Skill: ${ref.name}]`
+        : `[Use MCP: ${ref.name}]`
+    )
+    const text =
+      refHints.length > 0 ? refHints.join(" ") + "\n" + rawText : rawText
 
     const userMessage = buildUserMessage(text)
-    setInput("")
+    if (overrideText === undefined) {
+      setInput("")
+    }
+    setSlashMenuOpen(false)
+    setSlashTriggerStart(null)
+    setSlashQuery("")
+    setSelectedSlashRefs([])
     setPageContext(null)
     setUploadedAttachment(null)
     setSelectedTextContext(null)
@@ -1450,8 +1700,290 @@ function SidePanelChat() {
 
     startRequest([...messagesRef.current, userMessage])
   }
+  const sendMessageRef = useRef(sendMessage)
+  sendMessageRef.current = sendMessage
+
+  const stopVoiceTimer = useCallback(() => {
+    if (voiceTimerRef.current) {
+      clearInterval(voiceTimerRef.current)
+      voiceTimerRef.current = null
+    }
+  }, [])
+
+  const cancelVoiceRecording = useCallback(() => {
+    stopVoiceTimer()
+    if (wavRecorderRef.current) {
+      wavRecorderRef.current.cancel()
+      wavRecorderRef.current = null
+    }
+    if (voiceAbortRef.current) {
+      voiceAbortRef.current.abort()
+      voiceAbortRef.current = null
+    }
+    voiceStoppingRef.current = false
+    setVoiceState("idle")
+    setVoiceSecondsLeft(MAX_RECORDING_SECONDS)
+  }, [stopVoiceTimer])
+
+  const stopAndTranscribeVoice = useCallback(async () => {
+    if (voiceStoppingRef.current) return
+    const recorder = wavRecorderRef.current
+    if (!recorder) return
+    voiceStoppingRef.current = true
+    stopVoiceTimer()
+    wavRecorderRef.current = null
+    setVoiceState("transcribing")
+    setVoiceError(null)
+
+    const controller = new AbortController()
+    voiceAbortRef.current = controller
+
+    try {
+      const wavBlob = await recorder.stop()
+      const apiKey = appSettingsRef.current.general.asrApiKey.trim()
+      const result = await transcribeWithDeepSeekAsr(
+        wavBlob,
+        apiKey,
+        controller.signal
+      )
+      if (controller.signal.aborted) return
+      if (!result.text) {
+        setVoiceError(tRef.current("sidepanel.voiceEmptyResult"))
+        return
+      }
+      sendMessageRef.current(result.text)
+    } catch (error) {
+      if (controller.signal.aborted) return
+      const message =
+        error instanceof Error ? error.message : tRef.current("sidepanel.unknownError")
+      setVoiceError(tRef.current("sidepanel.voiceErrorPrefix", { error: message }))
+    } finally {
+      if (voiceAbortRef.current === controller) {
+        voiceAbortRef.current = null
+      }
+      voiceStoppingRef.current = false
+      setVoiceState("idle")
+      setVoiceSecondsLeft(MAX_RECORDING_SECONDS)
+    }
+  }, [stopVoiceTimer])
+
+  const startVoiceRecording = useCallback(async () => {
+    if (voiceState !== "idle" || !settingsLoaded) return
+    const apiKey = appSettingsRef.current.general.asrApiKey.trim()
+    if (!apiKey) {
+      setVoiceError(tRef.current("sidepanel.voiceApiKeyMissing"))
+      return
+    }
+    setVoiceError(null)
+    try {
+      const recorder = await startWavRecorder()
+      wavRecorderRef.current = recorder
+      voiceStoppingRef.current = false
+      setVoiceSecondsLeft(MAX_RECORDING_SECONDS)
+      setVoiceState("recording")
+
+      const deadline = Date.now() + MAX_RECORDING_SECONDS * 1000
+      stopVoiceTimer()
+      voiceTimerRef.current = setInterval(() => {
+        const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+        setVoiceSecondsLeft(remaining)
+        if (remaining <= 0) {
+          void stopAndTranscribeVoice()
+        }
+      }, 200)
+    } catch (error) {
+      const errName = error instanceof Error ? error.name : ""
+      const rawMessage =
+        error instanceof Error
+          ? error.message
+          : tRef.current("sidepanel.unknownError")
+      const isPermissionError =
+        errName === "NotAllowedError" ||
+        errName === "PermissionDeniedError" ||
+        /permission (dismissed|denied)/i.test(rawMessage)
+      if (isPermissionError) {
+        chrome.tabs.create({
+          url: chrome.runtime.getURL("tabs/mic-permission.html")
+        })
+        setVoiceError(tRef.current("sidepanel.voicePermissionRequired"))
+      } else {
+        setVoiceError(
+          tRef.current("sidepanel.voiceErrorPrefix", { error: rawMessage })
+        )
+      }
+      setVoiceState("idle")
+    }
+  }, [settingsLoaded, stopAndTranscribeVoice, stopVoiceTimer, voiceState])
+
+  useEffect(() => {
+    return () => {
+      cancelVoiceRecording()
+    }
+  }, [cancelVoiceRecording])
+
+  useEffect(() => {
+    if (voiceState !== "recording") return
+    const handleVoiceKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Enter" && !event.shiftKey) {
+        if (event.isComposing || event.keyCode === 229) return
+        event.preventDefault()
+        void stopAndTranscribeVoice()
+      } else if (event.key === "Escape") {
+        event.preventDefault()
+        cancelVoiceRecording()
+      }
+    }
+    window.addEventListener("keydown", handleVoiceKeyDown)
+    return () => window.removeEventListener("keydown", handleVoiceKeyDown)
+  }, [cancelVoiceRecording, stopAndTranscribeVoice, voiceState])
+
+  const availableSlashItems = useMemo(() => {
+    const selectedKeys = new Set(selectedSlashRefs.map((item) => item.key))
+    const mcpItems = appSettings.mcp.servers
+      .filter((server) => server.enabled)
+      .map((server) => {
+        const name = getMcpServerName(server)
+        return {
+          key: "mcp:" + server.id,
+          id: server.id,
+          kind: "mcp" as const,
+          name,
+          description: server.kind === "remote" ? server.description : undefined
+        }
+      })
+      .filter((item) => item.name && !selectedKeys.has(item.key))
+
+    const skillItems = skills
+      .filter((skill) => skill.enabled && skill.title.trim())
+      .map((skill) => ({
+        key: "skill:" + skill.id,
+        id: skill.id,
+        kind: "skill" as const,
+        name: skill.title,
+        description: skill.description
+      }))
+      .filter((item) => !selectedKeys.has(item.key))
+
+    const q = slashQuery.trim().toLowerCase()
+    const match = (item: {
+      name: string
+      description?: string
+      kind: "mcp" | "skill"
+    }) => {
+      if (!q) return true
+      return (
+        item.name.toLowerCase().includes(q) ||
+        (item.description || "").toLowerCase().includes(q) ||
+        item.kind.includes(q)
+      )
+    }
+
+    const filteredMcp = mcpItems.filter(match)
+    const filteredSkills = skillItems.filter(match)
+    return {
+      mcp: filteredMcp,
+      skills: filteredSkills,
+      flat: [...filteredMcp, ...filteredSkills]
+    }
+  }, [appSettings.mcp.servers, selectedSlashRefs, skills, slashQuery])
+
+  const updateSlashTrigger = useCallback(
+    (value: string, cursorPos: number | null) => {
+      if (cursorPos === null) {
+        setSlashMenuOpen(false)
+        setSlashTriggerStart(null)
+        return
+      }
+      const before = value.slice(0, cursorPos)
+      const match = before.match(/(?:^|\s)\/([^\s/]*)$/)
+      if (match && match.index !== undefined) {
+        const start = match.index + (match[0].startsWith("/") ? 0 : 1)
+        const query = match[1]
+        setSlashTriggerStart(start)
+        setSlashQuery((prev) => {
+          if (prev !== query) setSlashActiveIndex(0)
+          return query
+        })
+        setSlashMenuOpen(true)
+      } else {
+        setSlashMenuOpen(false)
+        setSlashTriggerStart(null)
+      }
+    },
+    []
+  )
+
+  const selectSlashItem = useCallback(
+    (item: {
+      key: string
+      id: string
+      kind: "mcp" | "skill"
+      name: string
+      description?: string
+    }) => {
+      setSelectedSlashRefs((prev) =>
+        prev.some((existing) => existing.key === item.key)
+          ? prev
+          : [...prev, item]
+      )
+      setInput((prev) => {
+        if (slashTriggerStart === null) return prev
+        const end = slashTriggerStart + 1 + slashQuery.length
+        const before = prev.slice(0, slashTriggerStart)
+        const after = prev.slice(end)
+        return (before + after).replace(/  +/g, " ")
+      })
+      setSlashMenuOpen(false)
+      setSlashTriggerStart(null)
+      setSlashQuery("")
+      setSlashActiveIndex(0)
+      requestAnimationFrame(() => inputRef.current?.focus())
+    },
+    [slashQuery.length, slashTriggerStart]
+  )
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (slashMenuOpen && availableSlashItems.flat.length > 0) {
+      if (event.key === "ArrowDown") {
+        event.preventDefault()
+        setSlashActiveIndex(
+          (current) => (current + 1) % availableSlashItems.flat.length
+        )
+        return
+      }
+      if (event.key === "ArrowUp") {
+        event.preventDefault()
+        setSlashActiveIndex(
+          (current) =>
+            (current - 1 + availableSlashItems.flat.length) %
+            availableSlashItems.flat.length
+        )
+        return
+      }
+      if (event.key === "Enter" && !event.shiftKey) {
+        if (event.nativeEvent.isComposing || event.keyCode === 229) return
+        event.preventDefault()
+        const safeIndex = Math.min(
+          slashActiveIndex,
+          availableSlashItems.flat.length - 1
+        )
+        const target = availableSlashItems.flat[safeIndex]
+        if (target) selectSlashItem(target)
+        return
+      }
+      if (event.key === "Escape") {
+        event.preventDefault()
+        setSlashMenuOpen(false)
+        setSlashTriggerStart(null)
+        return
+      }
+    } else if (slashMenuOpen && event.key === "Escape") {
+      event.preventDefault()
+      setSlashMenuOpen(false)
+      setSlashTriggerStart(null)
+      return
+    }
+
     if (event.key !== "Enter" || event.shiftKey) return
     // Ignore the Enter that confirms an IME composition (e.g. Chinese input);
     // keyCode 229 covers browsers where isComposing is already false.
@@ -1594,7 +2126,7 @@ function SidePanelChat() {
 
   return (
     <I18nProvider locale={locale}>
-      <div className="relative flex h-screen w-full flex-col bg-background">
+      <div className="relative flex h-screen w-full flex-col overflow-hidden bg-background">
         <div className="flex items-center justify-between border-b px-4 py-3">
           <div className="flex min-w-0 items-center gap-2">
             <img
@@ -1729,6 +2261,11 @@ function SidePanelChat() {
               })}
             </ul>
           )}
+          <div className="border-t px-4 py-2 text-center text-[11px] text-muted-foreground">
+            {t("sidepanel.conversationsLimitHint", {
+              count: MAX_CONVERSATIONS
+            })}
+          </div>
         </div>
 
         {settingsLoadError && (
@@ -1757,6 +2294,85 @@ function SidePanelChat() {
               <p className="max-w-[250px] text-xs text-muted-foreground">
                 {t("sidepanel.heroDescription")}
               </p>
+
+              {settingsLoaded && configErrors.length === 0 && (
+                <div className="mt-6 w-full max-w-[290px] space-y-2 text-start">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const prompt = t("sidepanel.starterSummarizePrompt")
+                      if (pageContext) {
+                        sendMessage(prompt)
+                        return
+                      }
+                      void readActivePage().then(() => {
+                        requestAnimationFrame(() => {
+                          sendMessageRef.current(prompt)
+                        })
+                      })
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl border bg-background px-3 py-2.5 text-start transition-colors hover:bg-muted/60">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400">
+                      <Globe className="h-3.5 w-3.5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-xs font-medium text-foreground">
+                        {t("sidepanel.starterSummarizeTitle")}
+                      </div>
+                      <div className="truncate text-[11px] text-muted-foreground">
+                        {t("sidepanel.starterSummarizeDesc")}
+                      </div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      cancelVoiceRecording()
+                      setVoiceError(null)
+                      setInputMode("text")
+                      setInput("/")
+                      updateSlashTrigger("/", 1)
+                      requestAnimationFrame(() => {
+                        inputRef.current?.focus()
+                        inputRef.current?.setSelectionRange(1, 1)
+                      })
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl border bg-background px-3 py-2.5 text-start transition-colors hover:bg-muted/60">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
+                      <Sparkles className="h-3.5 w-3.5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-xs font-medium text-foreground">
+                        {t("sidepanel.starterSlashTitle")}
+                      </div>
+                      <div className="truncate text-[11px] text-muted-foreground">
+                        {t("sidepanel.starterSlashDesc")}
+                      </div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVoiceError(null)
+                      setInputMode("voice")
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl border bg-background px-3 py-2.5 text-start transition-colors hover:bg-muted/60">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                      <Mic className="h-3.5 w-3.5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-xs font-medium text-foreground">
+                        {t("sidepanel.starterVoiceTitle")}
+                      </div>
+                      <div className="truncate text-[11px] text-muted-foreground">
+                        {t("sidepanel.starterVoiceDesc")}
+                      </div>
+                    </div>
+                  </button>
+                </div>
+              )}
 
               {settingsLoaded && configErrors.length > 0 && (
                 <div className="mt-6 w-full max-w-[290px] space-y-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-start text-xs dark:border-amber-800 dark:bg-amber-950">
@@ -1945,17 +2561,282 @@ function SidePanelChat() {
               </div>
             )}
 
-            <textarea
-              ref={inputRef}
-              value={input}
-              onChange={(event) => setInput(event.target.value)}
-              onKeyDown={handleKeyDown}
-              onPaste={handlePaste}
-              placeholder={t("sidepanel.typeMessagePlaceholder")}
-              disabled={!settingsLoaded}
-              rows={3}
-              className="h-[120px] w-full resize-none rounded-xl border border-input bg-background px-3 py-2.5 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
-            />
+            {selectedSlashRefs.length > 0 && (
+              <div className="mb-2 flex flex-wrap gap-1.5">
+                {selectedSlashRefs.map((item) => {
+                  const isSkill = item.kind === "skill"
+                  return (
+                    <span
+                      key={item.key}
+                      className={
+                        "inline-flex max-w-full items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium " +
+                        (isSkill
+                          ? "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200"
+                          : "border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-200")
+                      }>
+                      {isSkill ? (
+                        <Sparkles className="h-3 w-3 shrink-0" />
+                      ) : (
+                        <Wrench className="h-3 w-3 shrink-0" />
+                      )}
+                      <span className="truncate">{item.name}</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedSlashRefs((prev) =>
+                            prev.filter((existing) => existing.key !== item.key)
+                          )
+                        }
+                        className="shrink-0 rounded-full p-0.5 hover:bg-black/10 dark:hover:bg-white/10"
+                        aria-label={t("common.remove")}>
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  )
+                })}
+              </div>
+            )}
+
+            {slashMenuOpen && inputMode === "text" && (
+              <div
+                role="listbox"
+                className="absolute bottom-full left-0 right-0 z-30 mb-2 max-h-64 overflow-y-auto rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-lg">
+                {availableSlashItems.flat.length === 0 ? (
+                  <p className="px-2.5 py-2 text-center text-xs text-muted-foreground">
+                    {t("sidepanel.slashEmpty")}
+                  </p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {availableSlashItems.mcp.length > 0 && (
+                      <div>
+                        <div className="flex items-center gap-1.5 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-400">
+                          <Wrench className="h-3 w-3" />
+                          {t("sidepanel.slashMcpGroup")}
+                        </div>
+                        {availableSlashItems.mcp.map((item, idx) => {
+                          const active = idx === slashActiveIndex
+                          return (
+                            <button
+                              key={item.key}
+                              type="button"
+                              role="option"
+                              aria-selected={active}
+                              onMouseEnter={() => setSlashActiveIndex(idx)}
+                              onMouseDown={(event) => {
+                                event.preventDefault()
+                                selectSlashItem(item)
+                              }}
+                              className={
+                                "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-xs transition-colors " +
+                                (active
+                                  ? "bg-accent text-accent-foreground"
+                                  : "hover:bg-muted")
+                              }>
+                              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+                                <Wrench className="h-3 w-3" />
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <div className="truncate font-medium">
+                                  {item.name}
+                                </div>
+                                {item.description && (
+                                  <div className="truncate text-[11px] text-muted-foreground">
+                                    {item.description}
+                                  </div>
+                                )}
+                              </div>
+                              <span className="shrink-0 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 dark:bg-blue-950/70 dark:text-blue-300">
+                                MCP
+                              </span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )}
+
+                    {availableSlashItems.skills.length > 0 && (
+                      <div>
+                        <div className="flex items-center gap-1.5 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-amber-600 dark:text-amber-400">
+                          <Sparkles className="h-3 w-3" />
+                          {t("sidepanel.slashSkillGroup")}
+                        </div>
+                        {availableSlashItems.skills.map((item, localIdx) => {
+                          const flatIdx =
+                            availableSlashItems.mcp.length + localIdx
+                          const active = flatIdx === slashActiveIndex
+                          return (
+                            <button
+                              key={item.key}
+                              type="button"
+                              role="option"
+                              aria-selected={active}
+                              onMouseEnter={() => setSlashActiveIndex(flatIdx)}
+                              onMouseDown={(event) => {
+                                event.preventDefault()
+                                selectSlashItem(item)
+                              }}
+                              className={
+                                "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-xs transition-colors " +
+                                (active
+                                  ? "bg-accent text-accent-foreground"
+                                  : "hover:bg-muted")
+                              }>
+                              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300">
+                                <Sparkles className="h-3 w-3" />
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <div className="truncate font-medium">
+                                  {item.name}
+                                </div>
+                                {item.description && (
+                                  <div className="truncate text-[11px] text-muted-foreground">
+                                    {item.description}
+                                  </div>
+                                )}
+                              </div>
+                              <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-950/70 dark:text-amber-300">
+                                Skill
+                              </span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {inputMode === "text" ? (
+              <textarea
+                ref={inputRef}
+                value={input}
+                onChange={(event) => {
+                  const nextValue = event.target.value
+                  setInput(nextValue)
+                  updateSlashTrigger(nextValue, event.target.selectionStart)
+                }}
+                onClick={(event) => {
+                  updateSlashTrigger(
+                    event.currentTarget.value,
+                    event.currentTarget.selectionStart
+                  )
+                }}
+                onKeyUp={(event) => {
+                  if (
+                    event.key === "ArrowLeft" ||
+                    event.key === "ArrowRight" ||
+                    event.key === "Home" ||
+                    event.key === "End"
+                  ) {
+                    updateSlashTrigger(
+                      event.currentTarget.value,
+                      event.currentTarget.selectionStart
+                    )
+                  }
+                }}
+                onKeyDown={handleKeyDown}
+                onPaste={handlePaste}
+                placeholder={t("sidepanel.typeMessagePlaceholder")}
+                disabled={!settingsLoaded}
+                rows={3}
+                className="h-[120px] w-full resize-none rounded-xl border border-input bg-background px-3 py-2.5 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+              />
+            ) : (
+              <div className="flex h-[120px] w-full flex-col items-center justify-center gap-2 rounded-xl border border-input bg-background px-4 text-center shadow-sm">
+                {voiceState === "idle" && (
+                  <>
+                    <Button
+                      type="button"
+                      size="icon"
+                      onClick={() => void startVoiceRecording()}
+                      disabled={!settingsLoaded}
+                      aria-label={t("sidepanel.voiceStartRecording")}
+                      className="h-12 w-12 rounded-full bg-primary text-primary-foreground shadow transition-transform hover:scale-105 hover:bg-primary/90">
+                      <Mic className="h-5 w-5" />
+                    </Button>
+                    <p className="text-xs text-muted-foreground">
+                      {t("sidepanel.voiceStartRecording")} ·{" "}
+                      {t("sidepanel.voiceMaxDuration", {
+                        seconds: MAX_RECORDING_SECONDS
+                      })}
+                    </p>
+                    {voiceError && (
+                      <div className="flex max-w-full items-center gap-1.5 text-[11px] text-red-600 dark:text-red-400">
+                        <AlertCircle className="h-3 w-3 shrink-0" />
+                        <span className="truncate" title={voiceError}>
+                          {voiceError}
+                        </span>
+                        {!appSettings.general.asrApiKey.trim() && (
+                          <button
+                            type="button"
+                            onClick={() => openSettingsTab("general")}
+                            className="shrink-0 underline underline-offset-2 hover:text-red-700">
+                            {t("common.openSettings")}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {voiceState === "recording" && (
+                  <>
+                    <div className="flex items-center gap-3">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={cancelVoiceRecording}
+                        title={t("sidepanel.voiceCancelRecording")}
+                        aria-label={t("sidepanel.voiceCancelRecording")}
+                        className="h-8 w-8 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground">
+                        <X className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        type="button"
+                        size="icon"
+                        onClick={() => void stopAndTranscribeVoice()}
+                        title={t("sidepanel.voiceStopAndSend")}
+                        aria-label={t("sidepanel.voiceStopAndSend")}
+                        className="h-12 w-12 animate-pulse rounded-full bg-red-500 text-white shadow hover:bg-red-600">
+                        <Square className="h-4 w-4 fill-current" />
+                      </Button>
+                      <span className="w-8 font-mono text-sm font-semibold tabular-nums text-red-500">
+                        {voiceSecondsLeft}s
+                      </span>
+                    </div>
+                    <div className="h-1 w-40 overflow-hidden rounded-full bg-muted">
+                      <div
+                        className="h-full bg-red-500 transition-all duration-200"
+                        style={{
+                          width:
+                            Math.max(
+                              0,
+                              Math.min(
+                                100,
+                                (voiceSecondsLeft / MAX_RECORDING_SECONDS) * 100
+                              )
+                            ) + "%"
+                        }}
+                      />
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                      {t("sidepanel.voiceCountdownHint", {
+                        seconds: voiceSecondsLeft
+                      })}
+                    </p>
+                  </>
+                )}
+
+                {voiceState === "transcribing" && (
+                  <div className="flex flex-col items-center gap-2 text-muted-foreground">
+                    <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                    <p className="text-xs">{t("sidepanel.voiceTranscribing")}</p>
+                  </div>
+                )}
+              </div>
+            )}
             <input
               ref={fileInputRef}
               type="file"
@@ -1979,6 +2860,43 @@ function SidePanelChat() {
                     <Paperclip className="h-4 w-4" />
                   )}
                 </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => {
+                    if (inputMode === "text") {
+                      setVoiceError(null)
+                      setInputMode("voice")
+                    } else {
+                      cancelVoiceRecording()
+                      setVoiceError(null)
+                      setInputMode("text")
+                      requestAnimationFrame(() => inputRef.current?.focus())
+                    }
+                  }}
+                  className={
+                    "h-7 w-7 rounded-lg hover:bg-muted " +
+                    (inputMode === "voice"
+                      ? "bg-primary/10 text-primary"
+                      : "text-muted-foreground hover:text-foreground")
+                  }
+                  title={
+                    inputMode === "text"
+                      ? t("sidepanel.voiceModeTitle")
+                      : t("sidepanel.textModeTitle")
+                  }
+                  aria-label={
+                    inputMode === "text"
+                      ? t("sidepanel.voiceModeTitle")
+                      : t("sidepanel.textModeTitle")
+                  }>
+                  {inputMode === "text" ? (
+                    <Mic className="h-4 w-4" />
+                  ) : (
+                    <Keyboard className="h-4 w-4" />
+                  )}
+                </Button>
               </div>
               <div className="flex items-center gap-0.5">
                 {isLoading && (
@@ -1993,15 +2911,17 @@ function SidePanelChat() {
                     <Square className="h-3.5 w-3.5 fill-current" />
                   </Button>
                 )}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  onClick={sendMessage}
-                  disabled={!input.trim() || !settingsLoaded}
-                  className="h-7 w-7 rounded-lg text-primary hover:bg-primary/10 disabled:text-muted-foreground disabled:opacity-40">
-                  <Send className="h-5 w-5" />
-                </Button>
+                {inputMode === "text" && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => sendMessage()}
+                    disabled={!input.trim() || !settingsLoaded}
+                    className="h-7 w-7 rounded-lg text-primary hover:bg-primary/10 disabled:text-muted-foreground disabled:opacity-40">
+                    <Send className="h-5 w-5" />
+                  </Button>
+                )}
               </div>
             </div>
           </div>

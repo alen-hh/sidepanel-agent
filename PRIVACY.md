@@ -1,6 +1,6 @@
 # Privacy Policy — Sidepanel Agent
 
-**Last updated:** December 26, 2026
+**Last updated:** December 29, 2026
 
 ## Overview
 
@@ -18,6 +18,7 @@ The extension requires users to provide their own credentials for the services t
 
 - **LLM provider API keys and endpoints** — Used to send chat requests to the LLM provider you selected in Settings (for example OpenAI, Anthropic, Gemini, xAI, Microsoft Azure, AWS Bedrock, OpenRouter, DeepSeek, Modellix, or a custom HTTPS endpoint you specify).
 - **MCP server credentials** — Used to authenticate with remote MCP servers you enable, including the built-in Tavily MCP server (`mcp.tavily.com`) with Bearer authentication, the built-in Exa MCP server (`mcp.exa.ai`) with an optional `x-api-key` header, the built-in Modellix MCP servers (`tool.modellix.ai`) for Media Generation and Decision Maker with Bearer authentication, the built-in DeepSeek Tools provider (`api.deepseek.com`) with Bearer authentication, and any custom Streamable HTTP MCP server you configure with custom headers or query parameters.
+- **Voice input (ASR) API key** — If you configure a DeepSeek ASR API key in General settings, it is used solely to transcribe voice recordings via `https://api.deepseek.com/v1/tools/asr` with Bearer authentication.
 
 These settings are stored locally in the browser using `chrome.storage.sync`, which syncs across the user's signed-in Chrome browsers. Credentials are **never** sent to any server other than the LLM endpoint or MCP server you configured.
 
@@ -65,9 +66,23 @@ Settings includes remote MCP servers and built-in tool providers such as DeepSee
 - MCP server settings and credentials are stored in `chrome.storage.sync`.
 - MCP servers are third parties; review their privacy policies before enabling them.
 
+### Voice Input (ASR)
+
+The side panel offers optional voice input powered by DeepSeek ASR:
+
+- Microphone access is only requested when you use voice input, via a dedicated extension tab (`tabs/mic-permission.tsx`).
+- Audio is recorded locally in memory only while you are actively recording (up to 20 seconds, 16 kHz mono WAV, max 8 MiB).
+- When you stop recording, the WAV audio blob is sent directly from your browser to `https://api.deepseek.com/v1/tools/asr` with your configured DeepSeek ASR API key. The audio is **not** saved locally and is **not** sent to any server controlled by the extension developer.
+- The returned transcription text is sent as a normal user message to your configured LLM endpoint.
+
+### Skills and Agent Identity
+
+- **Skills (`SKILL.md`)** — Custom reusable instructions created in the **Skills** tab are stored locally on this device in `chrome.storage.local` under the `skills` key and are not synced across devices. When the assistant loads an enabled skill during a conversation, its formatted `SKILL.md` content is included in subsequent requests to your configured LLM endpoint.
+- **Agent Identity (`systemPrompt`)** — Any custom system prompt entered in the **Agent** tab is stored in `chrome.storage.sync` as part of `generalSettings` and sent as the base system prompt with chat requests to your configured LLM endpoint.
+
 ### Model Configuration
 
-Your selected provider, API keys, model IDs, related endpoint settings, your MCP server configuration, and General settings (automatic page reading preference, follow-up message behavior, and interface language) are stored locally using `chrome.storage.sync`. Conversation history (up to the 10 most recent conversations) is stored separately on this device in `chrome.storage.local` and is not synced. No configuration data is sent to any external server other than as part of requests to the services you configured.
+Your selected provider, API keys (LLM and DeepSeek ASR), model IDs, related endpoint settings, your MCP server configuration, Agent identity (`systemPrompt`), and General settings (automatic page reading preference, follow-up message behavior, and interface language) are stored locally using `chrome.storage.sync`. Conversation history (up to the 10 most recent conversations) and Skills are stored separately on this device in `chrome.storage.local` and are not synced. No configuration data is sent to any external server other than as part of requests to the services you configured.
 
 ## Permissions
 
@@ -81,11 +96,13 @@ The extension requests the following Chrome permissions:
 
 ## Data Retention
 
-- **Chat messages** are held in memory only and are not persisted. Closing the side panel or clicking "Clear Chat" permanently deletes all conversation data.
+- **Chat messages** are held in memory during the active session and persisted locally in `chrome.storage.local` as part of the **10 most recent conversations**. Older conversations beyond the 10 most recent are discarded; you can delete any saved conversation from the history list or remove all data by uninstalling the extension.
+- **Voice recordings** are held in memory only while recording and uploading to DeepSeek ASR; they are discarded immediately after transcription and are never persisted locally.
+- **Skills (`SKILL.md`)** are stored locally on this device in `chrome.storage.local` until you delete them or uninstall the extension.
 - **Uploaded attachment context** is held in memory only for the active side panel session. The composer attachment is cleared after sending, removal, or panel close; the copy attached to a sent message remains in the in-memory conversation history so follow-up messages include it, and is cleared when the chat is cleared or the panel closes.
 - **Selected text context** is held in memory only for the active side panel session and is cleared after replacement, sending, removal, or panel close.
 - **Page context** (manual or automatic) is held in memory only for the active side panel session and is replaced on tab changes or refresh, after sending, on removal, or when the panel closes.
-- **API keys, provider settings, MCP server settings, and General settings** are stored in `chrome.storage.sync` until the user removes them or uninstalls the extension.
+- **API keys, provider settings, MCP server settings, Agent identity (`systemPrompt`), and General settings** are stored in `chrome.storage.sync` until the user removes them or uninstalls the extension.
 - **Conversation history** is stored only on the local device in `chrome.storage.local` and keeps at most the 10 most recent conversations; older ones are replaced, and any conversation can be deleted from the side panel history list.
 
 ## Third-Party Services
@@ -96,7 +113,7 @@ This extension communicates only with the services you configure:
 | --- | --- | --- |
 | Your selected LLM provider (for example OpenAI, Anthropic, Gemini, xAI, Microsoft Azure, AWS Bedrock, OpenRouter, DeepSeek, Modellix, or a custom endpoint) | AI model inference | See the privacy policy of the provider you configure. For example, [OpenRouter's privacy policy](https://openrouter.ai/privacy) |
 | Enabled MCP servers (including the built-in Exa MCP at `mcp.exa.ai`, enabled by default, the built-in Tavily MCP at `mcp.tavily.com` when enabled, and the built-in Modellix MCP servers at `tool.modellix.ai` and `docs.modellix.ai` when enabled) | External tools, web search, and media generation | See the privacy policy of each server you enable. For example, [Tavily's privacy policy](https://tavily.com/privacy); for Exa, see [exa.ai](https://exa.ai); for Modellix, see [modellix.ai](https://modellix.ai) |
-| Built-in DeepSeek Tools (`api.deepseek.com`) | Web search, page fetch, and OCR | See the privacy policy published by DeepSeek |
+| Built-in DeepSeek Tools & ASR (`api.deepseek.com`) | Web search, page fetch, OCR, and voice transcription (ASR) | See the privacy policy published by DeepSeek |
 
 ## Data Security
 

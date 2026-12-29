@@ -120,8 +120,9 @@ const PROVIDER_DEFINITIONS: ProviderDefinition[] = [
     descriptionKey: "provider.deepseek.description",
     docsUrl: "https://api-docs.deepseek.com",
     keyPlaceholder: "sk-...",
-    modelPlaceholder: "deepseek-chat",
-    baseUrl: "https://api.deepseek.com/v1/"
+    modelPlaceholder: "deepseek-flash",
+    baseUrl: "https://api.deepseek.com/v1/",
+    defaultModel: "deepseek-flash"
   },
   {
     id: "modellix",

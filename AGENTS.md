@@ -14,16 +14,19 @@ No test or lint scripts are configured; do not invent them.
 
 ## Project layout
 
-- `sidepanel.tsx` — main side-panel chat UI, streaming, tool steps, page/selection/attachment context (largest file)
-- `options.tsx` — settings page with General, LLM Providers and MCP Servers tabs
-- `background.ts` — service worker; opens the side panel on action click
+- `sidepanel.tsx` — main side-panel chat UI, streaming, tool steps, slash command picker (`/` for MCP & Skills), voice input (ASR), starter prompts, page/selection/attachment context (largest file)
+- `options.tsx` — settings page with General, Agent, LLM Providers, MCP Servers, and Skills tabs (also renders `#welcome` onboarding on first install)
+- `background.ts` — service worker; opens the side panel on action click and opens `options.html#welcome` on first install
+- `tabs/mic-permission.tsx` — standalone extension tab for requesting microphone permission for voice input
 - `content.tsx` — content script injected into pages
-- `components/` — React components; `components/ui/` holds shadcn/ui primitives
-- `lib/agent/` — action loop (`loop.ts`, stops after 10 steps without a final answer) and MCP tool adapter (`mcp-actions.ts`)
+- `components/` — React components (`skills-settings.tsx`, etc.); `components/ui/` holds shadcn/ui primitives
+- `lib/agent/` — action loop (`loop.ts`, stops after 10 steps without a final answer, accepts optional custom `systemPrompt`), MCP tool adapter (`mcp-actions.ts`), and skill action adapter (`skill-actions.ts`)
+- `lib/asr.ts` — 16 kHz mono WAV recorder and DeepSeek ASR transcription client (`https://api.deepseek.com/v1/tools/asr`, max 20s / 8 MiB)
 - `lib/llm/` — provider definitions (`providers.ts`) and OpenAI-compatible client (`client.ts`); all providers use Chat Completions compatible HTTPS endpoints
 - `lib/mcp/` — MCP client, manager, server definitions and types; `lib/mcp/builtin/` holds in-process providers (DeepSeek Tools)
 - `lib/i18n/` — translations for 19 locales (`locales/en.ts` defines `TranslationKey`); `react.tsx` provides the React translator
-- `lib/settings.ts` — typed settings in `chrome.storage.sync` (`generalSettings`, `llmSettings`, `mcpSettings`)
+- `lib/settings.ts` — typed settings in `chrome.storage.sync` (`generalSettings` including `asrApiKey` and `systemPrompt`, `llmSettings`, `mcpSettings`)
+- `lib/skills.ts` — reusable `SKILL.md`-style skills stored in `chrome.storage.local` (`skills`)
 - `lib/conversations.ts` — the 10 most recent conversations in `chrome.storage.local`
 - `lib/attachments.ts`, `lib/chat-types.ts`, `lib/prompt.ts` — local attachment parsing, shared chat types, prompt/context formatting
 - `lib/utils.ts` — shared `cn` helper
@@ -61,7 +64,7 @@ No test or lint scripts are configured; do not invent them.
 
 ## Security
 
-- Never commit secrets — provider API keys and MCP credentials live in `chrome.storage.sync`, set through the options page; conversations stay in `chrome.storage.local`
-- All custom LLM endpoints and MCP servers must be HTTPS; protocol control headers are extension-managed
+- Never commit secrets — provider API keys, DeepSeek ASR API key, and MCP credentials live in `chrome.storage.sync`, set through the options page; conversations and skills stay in `chrome.storage.local`
+- All custom LLM endpoints, MCP servers, and ASR requests must be HTTPS; protocol control headers are extension-managed
 - `.env*.local`, `build/`, `dist/`, `.plasmo/`, `*.tsbuildinfo` are gitignored
 - Manifest permissions in `package.json` (`sidePanel`, `storage`, `activeTab`, `scripting`, `host_permissions: https://*/*`) — update `PRIVACY.md` if they change
